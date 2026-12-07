@@ -16,7 +16,7 @@ terraform {
     # For what azurerm cannot do: starting the schema job (app.tf).
     azapi = {
       source  = "Azure/azapi"
-      version = "2.13.0"
+      version = "2.14.0"
     }
   }
 
