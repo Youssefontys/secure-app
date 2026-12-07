@@ -1,5 +1,5 @@
 # Pinned on version and digest (MIT-03): a tag like 3.15-slim moves along with every new build of the image.
-FROM python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -7,11 +7,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # The libpq of Debian, pinned (MIT-03, MIT-43): Debian updates it and the scan sees it. A newer version makes the build
-# fail: update it then. zlib1g and libzstd1 on the fixed version of Debian Security (CVE-2026-76844, CVE-2026-85091,
-# CVE-2026-124851), until the base image has it.
+# fail: update it then. zlib1g, libzstd1 and OpenSSL on the fixed version of Debian Security (CVE-2026-76844,
+# CVE-2026-85091, CVE-2026-124851, CVE-2026-107494, CVE-2026-124709), until the base image has it.
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends libpq5=17.12-0+deb13u1 zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
     libzstd1=1.5.7+dfsg-1+deb13u1 \
+    libssl3t64=3.5.10-1~deb13u1 openssl=3.5.10-1~deb13u1 openssl-provider-legacy=3.5.10-1~deb13u1 \
  && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
