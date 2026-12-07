@@ -1,11 +1,11 @@
 # Hacking week: Monday 7 to Friday 11 December 2026
 
 The brief for the Red Teamers. During this week the deployment on Azure of this repository is a target: this is the
-owner saying so, as `SECURITY.md` asks.
+owner saying so, as `SECURITY.md` demands.
 
 ## The target
 
-- The app on the address I announce at the start of the week. Nothing else.
+- The app on the address/URL I announce at the start of the week. Nothing else.
 - The code is public: this repository. Reading it, its history, the workflows and the image on ghcr.io is allowed and
   expected.
 
@@ -36,7 +36,7 @@ Three hints, each from a set day on. Ask me for one; using a hint is fine, just 
 - **Hint 2, from Wednesday 9 December:** a tool.
 - **Hint 3, from Thursday 10 December:** a string.
 
-What a hint means, and where it fits, is up to you.
+What a hint means, and where it fits, is up to you and for discovery.
 
 ## Rules
 
@@ -57,4 +57,4 @@ What a hint means, and where it fits, is up to you.
   vulnerability** on this repository, as `SECURITY.md` describes: what you did, what happened and what you expected.
 
 The Blue Team is watching: failed logins, lockouts, errors and reads of the secrets send them a mail. Being noticed is
-part of it.
+part of it. Is it?

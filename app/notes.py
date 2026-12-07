@@ -11,7 +11,7 @@ bp = Blueprint("notes", __name__)
 # Maximum length in characters (MIT-04); the templates also use them for maxlength.
 TITLE_MAX = 15
 BODY_MAX = 250
-# At most this many notes per account, against a database that fills up (MIT-30, MC-10).
+# At most this many notes per account, against a database that fills up (MIT-30).
 NOTES_MAX = 25
 # What is shown if a title or body does not decrypt (changed, moved or another key).
 UNREADABLE = "(unreadable)"
@@ -38,9 +38,8 @@ def index():
     return render_template("notes.html", notes=fetch_notes())
 
 
-# Title and body from the form, plus an error message if one is empty or too long.
-# The form itself already blocks this with required and maxlength (MC-02): reaching here means a request
-# that did not come from the form, so a log line and not just a quiet 400 (MC-02).
+# Title and body from the form, and an error if one is empty or too long. The form already blocks that, so getting
+# here means a request that did not come from the form: a log line, not only a 400.
 def read_note_form():
     title = request.form.get("title", "").strip()
     body = request.form.get("body", "").strip()
@@ -79,9 +78,8 @@ def readable(note):
     return note._replace(title=title or UNREADABLE, body=body or UNREADABLE)
 
 
-# The note of the logged-in user, otherwise 404: someone else's note also seems not to exist (MIT-15).
-# The extra query only runs for a 404, so a real note and a guessed one take the same two queries: no new
-# timing difference between "not mine" and "does not exist" (MC-02).
+# The note of the logged-in user, otherwise 404, also for someone else's note (MIT-15); "not mine" and "does not
+# exist" take the same two queries, so no timing difference.
 def own_note(note_id):
     note = query("SELECT id, title, body FROM notes WHERE id = %s AND user_id = %s", (note_id, g.user.id), one=True)
     if note is None:

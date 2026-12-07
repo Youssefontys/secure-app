@@ -16,3 +16,7 @@ terraform/.terraform/
 *.tfstate.*
 *.tfplan
 crash.log
+
+# x
+.editorconfig
+#REDTEAM.MD

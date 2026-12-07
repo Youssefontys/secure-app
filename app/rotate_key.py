@@ -1,10 +1,7 @@
-# Key rotation (MIT-17, MIT-18): makes every encrypted value again with the current key, so the previous key can go away.
-#
-# A new key goes next to the old one: DATA_ENCRYPTION_KEY is the new key with its version (DATA_ENCRYPTION_KEY_VERSION, for example v2),
-# DATA_ENCRYPTION_KEY_PREVIOUS the old key with its version (DATA_ENCRYPTION_KEY_PREVIOUS_VERSION, default v1). Then, in the container of the app:
-#   python rotate_key.py
-# Safe to run twice, and while the app runs: every value changes in one statement that only works if the value is still the one that was read.
-# It prints only numbers, never a value. Exit code 1 if a value could not be read: then the old key must stay.
+# Key rotation (MIT-17, MIT-18): encrypts every value again with the current key, so the previous key can go.
+# Set the new key as DATA_ENCRYPTION_KEY (with DATA_ENCRYPTION_KEY_VERSION, such as v2) and the old one as
+# DATA_ENCRYPTION_KEY_PREVIOUS (with its version), then in the container of the app:  python rotate_key.py
+# Safe to run twice and while the app runs. Prints only numbers. Exit 1 if a value could not be read: keep the old key.
 
 import os
 import sys

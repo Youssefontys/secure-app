@@ -1,4 +1,4 @@
-# The secrets of the app (A-05, A-09, A-10), with RBAC instead of access policies.
+# The secrets of the app, with RBAC instead of access policies.
 resource "azurerm_key_vault" "main" {
   name                       = "kv-${local.unique}"
   location                   = azurerm_resource_group.main.location
@@ -6,14 +6,13 @@ resource "azurerm_key_vault" "main" {
   tenant_id                  = data.azurerm_client_config.current.tenant_id
   sku_name                   = "standard"
   rbac_authorization_enabled = true
-  # Key lost means notes lost (MC-22): 90 days to recover, and not even an administrator can purge earlier.
+  # Key lost means notes lost: 90 days to recover, and not even an administrator can purge earlier.
   purge_protection_enabled   = true
   soft_delete_retention_days = 90
   tags                       = local.tags
 }
 
-# A vault of its own for the password of the owner (A-06): so the app cannot read it, not even with its
-# identity (MIT-27). Microsoft recommends a vault per application, not rights per secret.
+# A vault of its own for the password of the owner, so the app cannot read it (MIT-27).
 resource "azurerm_key_vault" "admin" {
   name                       = "kvdb-${local.unique}"
   location                   = azurerm_resource_group.main.location
@@ -34,9 +33,7 @@ resource "azurerm_role_assignment" "kv_operator" {
   principal_id         = data.azurerm_client_config.current.object_id
 }
 
-# Who reads a secret, and when (MC-22, MC-28): on its own identity (Dedicated, not the shared AzureDiagnostics
-# table). The app's own identity reads at every cold start, to pass the secrets along as an environment
-# variable; the alert in alerts.tf filters that out, so only another identity reading counts.
+# Who reads a secret, and when. The app reads at every cold start; the alert in alerts.tf filters that out.
 resource "azurerm_monitor_diagnostic_setting" "kv_main" {
   name                           = "diag-${local.name}-kv-main"
   target_resource_id             = azurerm_key_vault.main.id
@@ -91,8 +88,7 @@ resource "azurerm_key_vault_secret" "data_key" {
   name         = "data-encryption-key"
   key_vault_id = azurerm_key_vault.main.id
   value_wo     = ephemeral.random_bytes.data_key.hex
-  # Do not raise: a new data key makes all notes and TOTP secrets unreadable. Rotation goes with a second key next to
-  # this one (rotate_key.py); Terraform does not pass that one to the app yet (Week 8, step 12).
+  # Do not raise: a new data key makes all notes and TOTP secrets unreadable. Rotation goes through rotate_key.py.
   value_wo_version = 1
   content_type     = "hex, 256 bits"
   depends_on       = [azurerm_role_assignment.kv_operator]
@@ -125,8 +121,7 @@ resource "azurerm_key_vault_secret" "db_password" {
   depends_on       = [azurerm_role_assignment.kv_operator]
 }
 
-# The password for the database comes back from Key Vault: this way vault and database always have the same one,
-# even if a first apply stops halfway.
+# The database password from Key Vault, so both always have the same one, even after a half first apply.
 ephemeral "azurerm_key_vault_secret" "db_password" {
   name         = azurerm_key_vault_secret.db_password.name
   key_vault_id = azurerm_key_vault.admin.id

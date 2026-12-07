@@ -1,12 +1,12 @@
-"""The password: the strength rule, re-authentication when changing and deleting, forgot password, and old sessions
-that expire (MIT-09, MIT-13, MIT-14, MIT-16). Runs through securitytest.py."""
+# The password: the strength rule, re-authentication when changing and deleting, forgot password, and old sessions
+# that expire (MIT-09, MIT-13, MIT-14, MIT-16). Runs through securitytest.py.
 from securitytest import *
 
 M = "Username, recovery code or code is incorrect."
 
 
 def forgot(c, user, rcode, code, pw=PW2, repeat=None):
-    """The forgot password form (MIT-14), with both new passwords equal unless repeat says otherwise."""
+    # The forgot password form (MIT-14), with both new passwords equal unless repeat says otherwise.
     return req(c, "/login/forgot", {"username": user, "recovery_code": rcode, "code": code, "password": pw,
                                     "password_repeat": pw if repeat is None else repeat})
 
@@ -16,7 +16,7 @@ def answer(r):
 
 
 def run():
-    print("== strength rule (MIT-13)")
+    section("STRENGTH RULE (MIT-13)")
     a, sec, _ = account("testacc3")
     for n, want in ((11, 400), (12, 302), (64, 302), (65, 400)):
         check(f"register with {n} characters", req(client(), "/register", {"username": f"length{n}", "password": "w" * n})[0], want)
@@ -26,7 +26,7 @@ def run():
     check("change, two different ones", req(a, "/account/password", {"password": PW2, "password_repeat": PW})[0], 400)
     check("logging in without the rule (old password keeps working)", loc(req(client(), "/login", {"username": "testacc3", "password": PW})), "302 /login/2fa")
 
-    print("== much-used and leaked passwords, and the own username (MIT-13, MC-03)")
+    section("MUCH-USED AND LEAKED PASSWORDS, AND THE OWN USERNAME (MIT-13)")
     COMMON = "This password is on a list of much-used and leaked passwords; choose another one."
     OWN = "Your password may not contain your username."
     check("register with one from the list, also in other case: refused",
@@ -40,7 +40,7 @@ def run():
     check("  forgot password with one from the list: refused, before any counter",
           answer(forgot(client(), "testacc3", "x", "000000", pw="123456789012")), (400, COMMON))
 
-    print("== sessions")
+    section("SESSIONS")
     a2 = login("testacc3", sec)
     change = {"password": PW2, "password_repeat": PW2}
     check("re-authentication (MIT-16): change without the current password", req(a, "/account/password", change)[0], 400)
@@ -57,7 +57,7 @@ def run():
     check("logout", loc(req(a, "/logout", {})), "302 /login")
     check("  old session after logout", loc(req(a, "/")), "302 /login")
 
-    print("== forgot password (MIT-14)")
+    section("FORGOT PASSWORD (MIT-14)")
     unlock()
     cc, secc, rcc = account("testacc4")
     check("link on the login page", 'href="/login/forgot"' in req(client(), "/login")[1], True)
@@ -87,7 +87,7 @@ def run():
     check("right recovery code, 5 wrong codes, the 6th refused", tries([forgot(client(), "testacc4", rc3, f"{i:06d}") for i in range(6)]), LOCKED)
     check("  the code step at login is locked too (MIT-06)", req(password_step("testacc4"), "/login/2fa", {"code": fresh(secc, "testacc4")})[0], 429)
 
-    print("== delete the account")
+    section("DELETE THE ACCOUNT")
     unlock()
     _, secb, _ = account("testacc5")
     cb, cb2 = login("testacc5", secb), login("testacc5", secb)

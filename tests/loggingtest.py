@@ -1,5 +1,5 @@
-"""Logging and failing safely: the security events, the checks over the whole log of this run, and last an error with
-the database gone (MIT-25, MIT-31). That is why it runs last. Runs through securitytest.py."""
+# Logging and failing safely: the security events, the checks over the whole log of this run, and last an error with
+# the database gone (MIT-25, MIT-31). That is why it runs last. Runs through securitytest.py.
 import securitytest
 from securitytest import *
 
@@ -9,7 +9,7 @@ def logs(since, prefix=False):
 
 
 def run():
-    print("== security events (MIT-31)")
+    section("SECURITY EVENTS (MIT-31)")
     req(client(), "/login", {"username": 'x\n{"event": "fake"}', "password": "y"})
     # A password typed into the name field by accident, and a script that goes on during a lockout.
     unlock()
@@ -43,7 +43,7 @@ def run():
         joined = "\n".join(lines)
         check("  no password, TOTP secret or recovery code in the log", (len(secrets_seen) > 3, [s for s in [PW, PW2, *secrets_seen] if s in joined]), (True, []))
 
-    print("== failing safely (MIT-25)")
+    section("FAILING SAFELY (MIT-25)")
     r404 = req(client(), "/does-not-exist")
     check("404 with the own page", (r404[0], "This page does not exist." in r404[1]), (404, True))
     r405 = req(client(), "/logout")
@@ -61,3 +61,5 @@ def run():
     logged = [l for l in lines if "Unexpected error" in l]
     check("  in the log: the error, with the line break as \\n", (len(logged), "'/\\nFALSE LINE'" in (logged or [""])[-1],
           any(l.rstrip().endswith("| FALSE LINE'") for l in lines)), (1, True, False))
+    # More requests than the pools of both workers hold (2 x 4): none may get a connection to the stopped database.
+    check("  database back: the next requests work again", [req(cz, "/")[0] for _ in range(10)], [200] * 10)

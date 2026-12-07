@@ -30,24 +30,21 @@ app = Flask(__name__, template_folder="web/templates", static_folder="web/static
 app.secret_key = os.environ["FLASK_SECRET_KEY"]
 if len(app.secret_key) < 32:
     raise RuntimeError("FLASK_SECRET_KEY must be at least 32 characters.")
-# On Azure: the real client address behind the one proxy of Container Apps (MC-18). Locally 0.
+# On Azure: the real client address behind the one proxy of Container Apps. Locally 0.
 # Only 0 or 1: with -1 or 2 an attacker picks their own address and gets around the limits.
 if setting("TRUSTED_PROXIES", "0", ("0", "1")) == "1":
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
-# Safe by default: the session cookie only over HTTPS (MC-04). Locally, on HTTP, compose.yaml turns this off.
+# Safe by default: the session cookie only over HTTPS. Locally, on HTTP, compose.yaml turns this off.
 app.config["SESSION_COOKIE_SECURE"] = setting("HTTPS_ONLY", "1", ("0", "1")) == "1"
-# __Host- (MC-04): only over HTTPS, without Domain and with Path=/, so no other site can set or overwrite this cookie.
-# That matters on Azure without an own domain: azurecontainerapps.io is not on the Public Suffix List, so any container
-# app of any Azure customer may set a cookie for all of azurecontainerapps.io, and the browser sends it here too. The
-# app only reads __Host-session, which nobody else can set. Locally, on HTTP, the prefix is not allowed: the plain name.
+# __Host-: only over HTTPS, without Domain, with Path=/, so no other site can set it. That matters on Azure: any app on
+# azurecontainerapps.io may set cookies for all of it. Locally, on HTTP, the prefix is not allowed: the plain name.
 app.config["SESSION_COOKIE_NAME"] = "__Host-session" if app.config["SESSION_COOKIE_SECURE"] else "session"
-# Not sent with a form from another site (MC-05); the CSRF token is the second layer.
+# Not sent with a form from another site; the CSRF token is the second layer.
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-# Flask refuses a cookie whose signature is older; without this line 31 days (MIT-29, MC-04). The app writes the cookie
-# on every request, so the real limits are in auth.py (30 minutes without a request, 8 hours after the login); this
-# stays as a second lock, in Flask itself.
+# Flask refuses an older signature (MIT-29). The real limits are in auth.py (30 minutes idle, 8 hours); this is a
+# second lock.
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=8)
-# The largest form is a note of 250 characters; more is refused before it is read (MC-10).
+# The largest form is a note of 250 characters; more is refused before it is read.
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
 
 # Before the user is loaded, so an expired session simply goes to the login page (MIT-20).
@@ -60,10 +57,12 @@ app.jinja_env.globals.update(
 )
 
 
-# Only own files and no inline script: a second layer against XSS (MC-07); no frame on another site (MC-24).
+# Only own files and no inline script: a second layer against XSS; no frame on another site.
 CSP = "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 # No camera, microphone, location, payment or USB: the app uses none of them, so a script that got in cannot either.
 PERMISSIONS = "camera=(), geolocation=(), microphone=(), payment=(), usb=()"
+# The checks after a deployment look for exactly this (site_problems in scripts/deploy_azure.py, and CD-azure.yml).
+HSTS = "max-age=63072000; includeSubDomains"
 
 
 # On every response, error pages too (MIT-21). HSTS only over HTTPS, otherwise the browser remembers it wrongly.
@@ -83,9 +82,11 @@ def security_headers(response):
     # recovery code are kept nowhere (MIT-08, MIT-11). Static files may be cached.
     if request.endpoint != "static":
         response.headers["Cache-Control"] = "no-store"
+    # Two years, as the OWASP HSTS Cheat Sheet advises, and includeSubDomains: a subdomain of this address is then
+    # HTTPS-only in the browser too.
     if app.config["SESSION_COOKIE_SECURE"]:
-        response.headers["Strict-Transport-Security"] = "max-age=31536000"
-    # Gunicorn only adds its own Server header when the app did not already set one (MC-10): measured without
+        response.headers["Strict-Transport-Security"] = HSTS
+    # Gunicorn only adds its own Server header when the app did not already set one: measured without
     # this line, every response said "gunicorn", telling an attacker which tooling to aim.
     response.headers["Server"] = ""
     return response

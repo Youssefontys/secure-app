@@ -12,8 +12,7 @@ def read_env():
     return ENV.read_text(encoding="utf-8").splitlines() if ENV.exists() else []
 
 
-# Only the owner may read .env (0600), already before writing; otherwise every user of the machine reads
-# the keys too (MIT-32). On Windows chmod only sets the read-only flag, and that stays off.
+# Only the owner may read .env (0600), already before writing (MIT-32). On Windows chmod only sets read-only.
 def write_env(lines):
     ENV.touch(mode=0o600, exist_ok=True)
     ENV.chmod(0o600)

@@ -1,6 +1,5 @@
-# Security events (MIT-31): one JSON line per event to stderr, so locally in docker compose logs and on
-# Azure in the log of Container Apps. JSON escapes line breaks and other control characters: input makes no false line.
-# Never a password, code or secret. The IP address and username are personal data (A-11).
+# Security events (MIT-31): one JSON line per event to stderr. JSON escapes line breaks, so input makes no false line.
+# Never a password, code or secret; the IP address and username are personal data.
 
 import json
 import logging
@@ -9,9 +8,8 @@ from datetime import UTC, datetime
 
 from flask import g, has_request_context, request
 
-# Per kind: the level and the category. INFO is what a normal user does, WARNING what is refused or fails (a possible attack),
-# ERROR what needs attention at once: a lockout that starts, and a value that does not decrypt (changed, moved or another key).
-# Categories: authentication, account, session, request and integrity. A kind that is not here is WARNING and "other"; the test of the log catches that.
+# Per kind the level and the category: INFO is normal use, WARNING refused or failed, ERROR needs attention at once.
+# A kind that is not here is WARNING and "other"; the test of the log catches that.
 KINDS = {
     "login_ok": ("INFO", "authentication"), "login_failed": ("WARNING", "authentication"), "totp_failed": ("WARNING", "authentication"),
     "recovery_used": ("INFO", "authentication"), "recovery_failed": ("WARNING", "authentication"), "forgot_failed": ("WARNING", "authentication"),

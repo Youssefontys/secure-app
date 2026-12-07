@@ -1,3 +1,2 @@
-# Everything with LF line endings, also on Windows. The files go into the
-# Linux containers this way, and a shell script with CRLF does not run there.
+# LF everywhere, also on Windows: a shell script with CRLF does not run in the Linux containers.
 * text=auto eol=lf

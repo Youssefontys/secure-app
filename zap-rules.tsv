@@ -1,6 +1,4 @@
-# The decisions on the findings of the ZAP baseline (MIT-46), like vex/openvex.json for the scan: a rule that is fixed
-# stays on FAIL so it cannot come back, an accepted one is IGNORE with the reason. A rule that is not listed is WARN:
-# a new finding fails the job dast until it has a decision here. Format of zap-baseline.py -c: id, level, (name), reason.
+# A decision per rule of the ZAP baseline (MIT-46, CI-dast.yml)
 10063	FAIL	(Permissions Policy Header Not Set)	Fixed: app.py sends Permissions-Policy on every response.
 90004	FAIL	(Insufficient Site Isolation Against Spectre Vulnerability)	Fixed: app.py sends COOP, CORP and COEP.
 10027	IGNORE	(Information Disclosure - Suspicious Comments)	The words select, where and from in the JavaScript; no secret, the code is public anyway.

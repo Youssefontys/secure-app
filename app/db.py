@@ -1,4 +1,4 @@
-# The database connection: a small pool, instead of a fresh TLS handshake on every request (MC-10).
+# The database connection: a small pool, instead of a fresh TLS handshake on every request.
 
 import os
 
@@ -9,18 +9,17 @@ DATABASE_URL = os.environ["DATABASE_URL"]
 # Times are shown in Dutch time; the database runs on UTC.
 TIMEZONE = "Europe/Amsterdam"
 
-# Made only at the first query, not at import: the pool's own background thread would otherwise outlive a
-# process that fails a config check in app.py and exits before ever touching the database (MIT-23), which
-# then cannot be joined cleanly at interpreter shutdown.
+# Made at the first query, not at import: otherwise its thread outlives a process that stops on a config check (MIT-23).
 _pool = None
 
 
 def _get_pool():
     global _pool
     if _pool is None:
-        # At most as many as this process can really use at once: 4 threads per worker (app/Dockerfile).
+        # At most 4: the threads per worker (app/Dockerfile). check tests a connection before lending it, so after a
+        # restart of the database a dead one is replaced instead of giving a visitor a 500.
         _pool = ConnectionPool(
-            DATABASE_URL, min_size=1, max_size=4,
+            DATABASE_URL, min_size=1, max_size=4, check=ConnectionPool.check_connection,
             kwargs={"autocommit": True, "row_factory": namedtuple_row, "options": f"-c TimeZone={TIMEZONE}"},
         )
     return _pool

@@ -1,4 +1,4 @@
-# Managed PostgreSQL on B1ms (Burstable: 1 vCPU, 2 GiB), only reachable privately (B-02).
+# Managed PostgreSQL on B1ms (Burstable: 1 vCPU, 2 GiB), only reachable privately.
 # Encrypted on disk with a key of Azure; an own key (CMK) is only possible at creation.
 resource "azurerm_postgresql_flexible_server" "main" {
   name                          = "psql-${local.unique}"

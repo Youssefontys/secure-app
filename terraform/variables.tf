@@ -1,14 +1,10 @@
-# West Europe takes no new tenants, in Germany West Central this subscription may not create PostgreSQL, and
-# Belgium Central has no log search alert. France Central was the cheapest and in the EU (Week 8), but since
-# 19-11-2026 it refuses the Burstable PostgreSQL SKU too: Azure is retiring that VM generation (Burstable v1),
-# region by region, not only there (plan.md, section 11). North Europe passed every check France Central once did.
+# North Europe: the other EU regions refused new tenants, PostgreSQL B1ms or a log alert for this subscription.
 variable "location" {
   type    = string
   default = "northeurope"
 }
 
-# The image of the app by digest (ghcr.io/owner/repo@sha256:...), never latest (MIT-03); the pipeline builds and pushes it,
-# and deploy_azure.py looks up the digest of the tag app-<tree>.
+# The image by digest (ghcr.io/owner/repo@sha256:...), never latest (MIT-03); deploy_azure.py looks it up.
 variable "app_image" {
   type = string
 }
@@ -25,7 +21,7 @@ variable "min_replicas" {
   default = 0
 }
 
-# Hackmode (MC-18): only on hackweek during the hacking week.
+# Hackmode: only on hackweek during the hacking week.
 variable "throttle_ip_mode" {
   type    = string
   default = "strict"
@@ -36,7 +32,7 @@ variable "throttle_ip_mode" {
   }
 }
 
-# Where the alert on a lockout goes (alerts.tf); deployment.py fills in the address of az login. Not in the repo: it is public.
+# Where the alerts go (alerts.tf); deploy_azure.py asks for it, so it is not in the public repo.
 variable "alert_email" {
   type = string
 
@@ -46,8 +42,7 @@ variable "alert_email" {
   }
 }
 
-# Blue Teamers who get the same mail on a lockout (UC-11, MIT-37). Not in the repo, which is public: deploy_azure.py asks for
-# them. Empty: only alert_email.
+# Blue Teamers who get the same mails (MIT-37), asked by deploy_azure.py. Empty: only alert_email.
 variable "blue_team_emails" {
   type    = list(string)
   default = []
@@ -64,8 +59,7 @@ variable "deploy_from_github" {
   default = false
 }
 
-# How the OIDC token of a job names this repo (deploy.tf): repo:owner/name, or with the IDs (repo:owner@1/name@2) if
-# the repo uses immutable subjects. deploy_azure.py reads it from GitHub.
+# How the OIDC token of a job names this repo (deploy.tf); deploy_azure.py reads it from GitHub.
 variable "github_oidc_prefix" {
   type = string
 
@@ -75,13 +69,34 @@ variable "github_oidc_prefix" {
   }
 }
 
+# The own domain (domain.tf): the zone, such as example.tech, and the name of the subdomain in it, such as notes.
+# deploy_azure.py sets both; empty: only the address of Azure.
+variable "dns_zone" {
+  type    = string
+  default = ""
+
+  validation {
+    condition     = var.dns_zone == "" || can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,63}$", var.dns_zone))
+    error_message = "Give a domain in lower case, such as example.tech."
+  }
+}
+
+variable "dns_name" {
+  type    = string
+  default = ""
+
+  validation {
+    condition     = var.dns_name == "" || can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", var.dns_name))
+    error_message = "Give the name of the subdomain in lower case, such as notes."
+  }
+}
+
 variable "throttle_pair_exempt_users" {
   type    = string
   default = ""
 }
 
-# Raising it makes new database passwords and a new session key; the latter logs everyone out.
-# Then start the schema job: it puts the new password of notes_app in the database.
+# Raising it makes new database passwords and a new session key (everyone logs out); then start the schema job.
 variable "secret_version" {
   type    = number
   default = 1

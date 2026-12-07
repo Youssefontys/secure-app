@@ -16,7 +16,7 @@ Limit = namedtuple("Limit", "kind key")
 POLICIES = {
     # Login and forgot password, per IP address: against one address that tries many accounts.
     "password_ip": Policy(20, 15, 15, 60),
-    # The same two, per name per address; deliberately not across all addresses (MC-18: locking others out).
+    # The same two, per name per address; deliberately not across all addresses (locking others out).
     "password_account_ip": Policy(5, 15, 15, 60),
     # Second factor, per account: you only reach that step after the right password.
     "totp_account": Policy(5, 15, 15, 24 * 60),
@@ -24,11 +24,11 @@ POLICIES = {
     "recovery_account": Policy(5, 15, 15, 24 * 60),
     # Re-authentication, per account: only reachable with a session, so the account may be locked (MIT-16).
     "reauth_account": Policy(5, 15, 15, 24 * 60),
-    # New accounts per address, successful ones too: every registration costs an Argon2id calculation of 19 MiB (MIT-30).
+    # New accounts per address, successful ones too: each costs an Argon2id calculation of 19 MiB (MIT-30).
     "register_ip": Policy(10, 60, 60, 4 * 60),
 }
 # Hackmode for the hacking week: a class behind one school address. Wider, and a fixed lockout of
-# 5 minutes without doubling: a scanner is still slowed down, the class waits at most 5 minutes (MC-18).
+# 5 minutes without doubling: a scanner is still slowed down, the class waits at most 5 minutes.
 IP_MODES = {"strict": {}, "hackweek": {"password_ip": Policy(100, 15, 5, 5), "register_ip": Policy(60, 60, 5, 5)}}
 _mode = os.environ.get("THROTTLE_IP_MODE", "strict")
 if _mode not in IP_MODES:

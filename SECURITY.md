@@ -1,6 +1,6 @@
 # Security policy
 
-This is a student project for the Yellow Teaming specialisation at Fontys ICT: a notes application that starts deliberately insecure and gets its security features one week at a time, in the order of the semester. What is done so far is listed under Status in the README.
+This is a student project for the Yellow Teaming specialisation at Fontys ICT: a notes application that starts insecure and gets its security features one week at a time.
 
 ## Reporting a vulnerability
 

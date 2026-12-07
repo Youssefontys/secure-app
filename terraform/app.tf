@@ -22,9 +22,9 @@ locals {
   }
   app_settings = merge(
     {
-      # sslrootcert=system: the OpenSSL of Debian finds the root certificates itself, no SSL_CERT_FILE needed (MIT-43).
+      # sslrootcert=system: the root certificates of Debian (MIT-43).
       DATABASE_URL = local.database_url_app
-      # Container Apps only puts the rightmost address in X-Forwarded-For: one proxy (MC-18).
+      # Container Apps only puts the rightmost address in X-Forwarded-For: one proxy.
       TRUSTED_PROXIES  = "1"
       HTTPS_ONLY       = "1"
       THROTTLE_IP_MODE = var.throttle_ip_mode
@@ -50,7 +50,7 @@ resource "azurerm_container_app_environment" "main" {
   }
 }
 
-# HTTPS of the platform: HTTP goes to HTTPS, with TLS 1.2 or 1.3 (F-01, F-02).
+# HTTPS of the platform: HTTP goes to HTTPS, with TLS 1.2 or 1.3.
 resource "azurerm_container_app" "app" {
   name                         = "ca-${local.name}"
   container_app_environment_id = azurerm_container_app_environment.main.id
@@ -134,8 +134,7 @@ resource "azurerm_user_assigned_identity" "schema" {
   tags                = local.tags
 }
 
-# The admin vault entirely; from the app vault only the password of notes_app. A secret that two
-# applications share is the exception for which Microsoft names rights per secret.
+# The whole vault of the owner, and from the app vault only the password of notes_app.
 resource "azurerm_role_assignment" "schema_secrets" {
   for_each = {
     admin  = azurerm_key_vault.admin.id
@@ -146,9 +145,8 @@ resource "azurerm_role_assignment" "schema_secrets" {
   principal_id         = azurerm_user_assigned_identity.schema.principal_id
 }
 
-# Loads db/schema.sql into the empty database and sets the password of notes_app; Terraform starts it itself (below).
-# Starting it again is fine: the schema only if the tables are not there yet, the password every time.
-# The app image, because it has psycopg and the root certificates; postgres:18 has no CA bundle.
+# Loads db/schema.sql into an empty database and sets the password of notes_app; safe to start again.
+# The app image, because it has psycopg and the root certificates.
 resource "azurerm_container_app_job" "schema" {
   name                         = "caj-${local.name}-schema"
   location                     = azurerm_resource_group.main.location
@@ -156,7 +154,7 @@ resource "azurerm_container_app_job" "schema" {
   container_app_environment_id = azurerm_container_app_environment.main.id
   workload_profile_name        = "Consumption"
   replica_timeout_in_seconds   = 300
-  # Repeatable, so on a temporary error (rights not yet known everywhere) simply once more.
+  # On a temporary error (rights not known everywhere yet), simply again.
   replica_retry_limit = 2
   tags                = local.tags
   depends_on          = [azurerm_role_assignment.schema_secrets]
@@ -186,8 +184,7 @@ resource "azurerm_container_app_job" "schema" {
       image  = var.app_image
       cpu    = 0.25
       memory = "0.5Gi"
-      # One transaction: if a statement fails, nothing is left half done. sql.Literal turns the
-      # password into text, never SQL.
+      # One transaction, so nothing is left half done; sql.Literal keeps the password text, never SQL.
       command = ["python", "-c", <<-PY
         import os, psycopg
         from psycopg import sql
@@ -223,8 +220,7 @@ resource "terraform_data" "schema_inputs" {
   input = [filesha256("${path.module}/../db/schema.sql"), var.secret_version]
 }
 
-# Start the job; azurerm cannot do that, azapi makes the same call as az containerapp job start. The start does not wait
-# until the job is done; deploy_azure.py does, and starts it once more if it failed (check_schema_job).
+# Starts the job, which azurerm cannot do; deploy_azure.py waits until it is done (check_schema_job).
 resource "azapi_resource_action" "schema_start" {
   type        = "Microsoft.App/jobs@2025-07-01"
   resource_id = azurerm_container_app_job.schema.id

@@ -1,5 +1,5 @@
-"""Brute force: the attempt limits per name and per address, simultaneous requests, hackmode and the limit on registering
-(MIT-06, MIT-10, MIT-30, MC-18). Runs through securitytest.py."""
+# Brute force: the attempt limits per name and per address, simultaneous requests, hackmode and the limit on registering
+# (MIT-06, MIT-10, MIT-30). Runs through securitytest.py.
 import securitytest
 from securitytest import *
 
@@ -18,7 +18,7 @@ with app.app.app_context():
 
 
 def run():
-    print("== limits")
+    section("LIMITS")
     unlock()
     _, secb, _ = account("testacc6")
     sql("INSERT INTO auth_throttle (key, failures, window_start) VALUES ('old', 1, now() - interval '2 days'), ('fresh', 1, now())")
@@ -46,7 +46,7 @@ def run():
         "import throttle; print(*(throttle.client_ip(a) for a in ('203.0.113.9:54321', '[2001:db8::1]:54321', '[2001:db8::1]')))").stdout.strip(),
         "203.0.113.9 2001:db8::/64 2001:db8::/64")
 
-    print("== hackmode (MC-18)")
+    section("HACKMODE")
     check("hackweek: 100 per address, demo account without a counter per name, 5 min locked",
           in_app(HACK, "THROTTLE_IP_MODE=hackweek", "THROTTLE_PAIR_EXEMPT_USERS=hackingweek").stdout.split(), ["100", "2", "100", "5", "5"])
     check("  hackweek: 60 new accounts per hour per address, 5 min locked",
@@ -57,7 +57,7 @@ def run():
                                                " len(throttle.password_limits('hackingweek', '198.51.100.1')))").stdout.split(), ["20", "2"])
     unlock()
 
-    print("== registering (MIT-30)")
+    section("REGISTERING (MIT-30)")
     securitytest.count_registrations = True
     sql(f"DELETE FROM auth_throttle WHERE key = '{registration_counter()}'")
     regs = [req(client(), "/register", {"username": f"limit_{i}", "password": PW}) for i in range(11)]

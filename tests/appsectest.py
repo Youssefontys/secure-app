@@ -1,5 +1,6 @@
-"""Application security: configuration as input, input validation, the consent at registration, closed by default, headers, CSRF, only POST, cache and
-session lifetime, the rights of the database role, and the libraries the app loads (MIT-20 to MIT-29, MIT-41, MIT-43, MIT-48). Runs through securitytest.py."""
+# Application security: configuration, input, consent, closed by default, headers, CSRF, only POST, cache, session
+# lifetime, the database role and the libraries the app loads (MIT-20 to MIT-29, MIT-41, MIT-43, MIT-48).
+# Runs through securitytest.py.
 from securitytest import *
 
 CSP = "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -53,7 +54,7 @@ for f in glob.glob('/proc/[0-9]*/maps'):
     n += 1
     libs |= {l.split()[-1] for l in lines if 'sqlite' in l or 'lastlog2' in l}
 print(n, sorted(libs))"""
-# The VEX also says the app uses no Kerberos: its database connection is not GSSAPI, and nothing is configured for it (MIT-41).
+# The VEX also says the app uses no Kerberos: no GSSAPI on the database connection, and nothing configured (MIT-41).
 KRB_PROBE = """import glob, json, os, psycopg
 gss = psycopg.connect(os.environ['DATABASE_URL']).execute('SELECT gss_authenticated FROM pg_stat_gssapi WHERE pid = pg_backend_pid()').fetchone()[0]
 print(json.dumps([gss, os.path.exists('/etc/krb5.conf'), sorted(k for k in os.environ if k.startswith('KRB5')), glob.glob('/tmp/krb5cc*')]))"""
@@ -61,13 +62,13 @@ CONSENT_RULE = "Tick the box to agree to the privacy statement."
 
 
 def starts(*env):
-    """"start" if the app starts with these settings, otherwise the error message it stops with (MIT-23)."""
+    # "start" if the app starts with these settings, otherwise the error message it stops with (MIT-23).
     r = in_app("import app", *env)
     return "start" if r.returncode == 0 else r.stderr.strip().splitlines()[-1].split(": ", 1)[-1]
 
 
 def run():
-    print("== configuration is input (MIT-23)")
+    section("CONFIGURATION IS INPUT (MIT-23)")
     check("TRUSTED_PROXIES 0 and 1 start", (starts("TRUSTED_PROXIES=0"), starts("TRUSTED_PROXIES=1")), ("start", "start"))
     check("  -1 and 2 do not start", (starts("TRUSTED_PROXIES=-1"), starts("TRUSTED_PROXIES=2")),
           ("TRUSTED_PROXIES must be 0 or 1, not '-1'.", "TRUSTED_PROXIES must be 0 or 1, not '2'."))
@@ -84,7 +85,7 @@ def run():
         "import app; print(app.app.config['SESSION_COOKIE_NAME'])", run=("env", "-u", "HTTPS_ONLY", "python", "-c")).stdout.strip(),
         in_app("import app; print(app.app.config['SESSION_COOKIE_NAME'])").stdout.strip()), ("__Host-session", "session"))
 
-    print("== input validation (MIT-22)")
+    section("INPUT VALIDATION (MIT-22)")
     for name in ("<script>alert(1)</script>", "ab", "a" * 21, "with space", "testacc1-b"):
         r = req(client(), "/register", {"username": name, "password": PW})
         check(f"register as {name[:24]!r}", (r[0], msg(r[1])), (400, NAME_RULE))
@@ -100,13 +101,13 @@ def run():
     check("request of 17 KiB: 413, not read", big, 413)
     sql("DELETE FROM auth_throttle; DELETE FROM users WHERE username IN ('abc', 'a_b_c_1234567890_xyz')")
 
-    print("== consent at registration (MIT-48)")
+    section("CONSENT AT REGISTRATION (MIT-48)")
     form = req(client(), "/register")[1]
     check("the form has the box, required and not ticked", bool(re.search(r'<input type="checkbox" name="consent" value="yes" required>', form)), True)
     check("  with a link to the privacy statement", 'href="/privacy"' in form, True)
     check("the privacy statement is public", (req(client(), "/privacy")[0], "Privacy statement" in req(client(), "/privacy")[1]), (200, True))
 
-    print("== security.txt (RFC 9116)")
+    section("security.txt (RFC 9116)")
     r = req(client(), "/.well-known/security.txt")
     check("public, text/plain, with Contact and Expires", (r[0], r[2]["Content-Type"], "Contact:" in r[1], "Expires:" in r[1]), (200, "text/plain; charset=utf-8", True, True))
     before = sql("SELECT count(*) FROM users")
@@ -117,7 +118,7 @@ def run():
     check("  with the box: the account is made (not 409)", req(client(), "/register", {"username": "consent1", "password": PW})[0], 302)
     sql("DELETE FROM users WHERE username = 'consent1'")
 
-    print("== closed by default (MIT-24)")
+    section("CLOSED BY DEFAULT (MIT-24)")
     rules = json.loads(in_app("import app, json, auth; print(json.dumps([[r.endpoint, r.rule, sorted(r.methods)]"
                               " for r in app.app.url_map.iter_rules() if r.endpoint not in auth.PUBLIC_ENDPOINTS]))").stdout)
     closed = [(e, loc(req(client(), rule.replace("<int:note_id>", "1"), None if "GET" in methods else {}))) for e, rule, methods in rules]
@@ -126,14 +127,14 @@ def run():
           in_app("import auth; print(sorted(auth.PUBLIC_ENDPOINTS))").stdout.strip(),
           "['auth.forgot_password', 'auth.login', 'auth.login_code', 'auth.login_recover', 'auth.logout', 'auth.privacy', 'auth.register', 'auth.security_txt', 'static']")
 
-    print("== security headers (MIT-21)")
+    section("SECURITY HEADERS (MIT-21)")
     for path in ("/login", "/", "/does-not-exist"):
         h = req(client(), path)[2]
         check(f"headers on {path}", tuple(h.get(name) for name in HEADERS),
               (CSP, "DENY", "nosniff", "same-origin", PERMISSIONS, "same-origin", "same-origin", "require-corp"))
     check("  locally on HTTP no HSTS", req(client(), "/login")[2].get("Strict-Transport-Security"), None)
 
-    print("== CSRF token (MIT-20)")
+    section("CSRF TOKEN (MIT-20)")
     ca = account("testacc12")[0]
     before = sql("SELECT count(*) FROM notes")
     r = req(ca, "/", {"title": "No token", "body": "x"}, csrf=False)
@@ -146,7 +147,7 @@ def run():
     check("  with the own token: created", loc(req(ca, "/", {"title": "With token", "body": "x"})), "302 /")
     check("  logging in without a token: 400", req(client(), "/login", {"username": "testacc12", "password": PW}, csrf=False)[0], 400)
 
-    print("== Fetch Metadata (MC-05)")
+    section("FETCH METADATA")
     check("  Sec-Fetch-Site cross-site: 400, even with the right token",
           req(ca, "/", {"title": "Cross-site", "body": "x"}, headers={"Sec-Fetch-Site": "cross-site"})[0], 400)
     check("  Sec-Fetch-Site same-origin: still works",
@@ -156,12 +157,12 @@ def run():
     check("  no Sec-Fetch-Site, the own Origin: still works",
           loc(req(ca, "/", {"title": "Own origin", "body": "x"}, headers={"Origin": B})), "302 /")
 
-    print("== only POST acts")
+    section("ONLY POST ACTS")
     unlock()
     heads = [urllib.request.urlopen(urllib.request.Request(B + "/login", method="HEAD")).status for _ in range(3)]
     check("3 times HEAD /login: plain 200, does not count as an attempt", (heads, sql("SELECT count(*) FROM auth_throttle")), ([200] * 3, "0"))
 
-    print("== cache and session lifetime (MIT-28, MIT-29)")
+    section("CACHE AND SESSION LIFETIME (MIT-28, MIT-29)")
     ch = account("testacc13")[0]
     cache = [req(ch, p)[2].get("Cache-Control") for p in ("/", "/account")] + [req(client(), p)[2].get("Cache-Control") for p in ("/login", "/does-not-exist")]
     check("no-store on pages, also logged in and on a 404", cache, ["no-store"] * 4)
@@ -169,7 +170,7 @@ def run():
     check("session 7 hours after the login works, 9 hours not; 29 minutes still works, 31 not; a 30-day-old cookie not",
           json.loads(in_app(AGE_PROBE).stdout), [200, "302 /login", 200, "302 /login", "302 /login"])
 
-    print("== a changed cookie is refused (MC-04)")
+    section("A CHANGED COOKIE IS REFUSED")
     good = next(c.value for c in ch.jar if c.name == "session")
 
     def with_cookie(value):
@@ -180,7 +181,7 @@ def run():
 
     flip = lambda text, i: text[:i] + ("A" if text[i] != "A" else "B") + text[i + 1:]
     check("the cookie as it was given works", with_cookie(good), "200")
-    # Not the last character of the signature: its last bits are padding, and a change there can leave the value the same.
+    # Not the last character of the signature: its last bits are padding, so a change there may change nothing.
     check("  one character changed in the signature, or in the data: back to the login", (with_cookie(flip(good, -6)), with_cookie(flip(good, 3))),
           ("302 /login", "302 /login"))
     check("  the signature removed, or only the data left: back to the login", (with_cookie(good.rsplit(".", 1)[0]), with_cookie(good.split(".")[0])),
@@ -189,7 +190,7 @@ def run():
     check("logging out: the browser also empties its cache and storage of this site, not all cookies",
           (loc(r), r[2].get("Clear-Site-Data")), ("302 /login", '"cache", "storage"'))
 
-    print("== database role (MIT-27)")
+    section("DATABASE ROLE (MIT-27)")
     probe = json.loads(in_app(ROLE_PROBE).stdout)
     check("the app logs in as notes_app, no superuser", probe.pop("role"), ["notes_app", False])
     # The value from .env, not the name: the password used to be in DATABASE_URL. Never printed.
@@ -200,12 +201,10 @@ def run():
           "DROP TABLE notes": "refused", "TRUNCATE notes": "refused", "ALTER TABLE users ADD COLUMN x int": "refused",
           "CREATE ROLE intruder": "refused", "COPY (SELECT 1) TO PROGRAM 'true'": "refused"})
 
-    print("== libraries the app loads (MIT-41, MIT-43)")
-    # The pure Python psycopg loads the libpq of Debian; "binary" would mean psycopg-binary is back, with its own copies of
-    # libpq, OpenSSL and krb5 that Debian does not update and the scan does not see.
+    section("LIBRARIES THE APP LOADS (MIT-41, MIT-43)")
+    # psycopg must use the libpq of Debian; "binary" means psycopg-binary is back, with copies the scan does not see.
     check("psycopg uses the libpq of Debian, not a copy of its own", in_app("import psycopg; print(psycopg.pq.__impl__)").stdout.strip(), "python")
-    # vex/openvex.json says libsqlite3-0 is not in the execute path: it is there because liblastlog2-2 needs it, and the app
-    # never loads either. After all tests above, every process (gunicorn and its workers) has been in use.
+    # The VEX says the app never loads libsqlite3-0 or liblastlog2-2; after all tests above every process has been used.
     seen = in_app(MAPS_PROBE).stdout.strip()
     check("no process of the app has loaded libsqlite3 or liblastlog2", (int(seen.split()[0]) >= 3, seen.split(" ", 1)[1]), (True, "[]"))
     check("  no Kerberos: the database login is not GSSAPI, no krb5.conf, no KRB5 variable, no ticket cache",
