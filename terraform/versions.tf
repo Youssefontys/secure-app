@@ -27,13 +27,12 @@ terraform {
 
 # The subscription comes from ARM_SUBSCRIPTION_ID or az login; none of that is in the repo.
 provider "azurerm" {
-  # Not registered by default on a new subscription; the schema does not say which ones azurerm registers itself.
-  # Exactly as Azure returns them: azurerm compares case, and Azure calls this one microsoft.insights.
+  # Not registered on a new subscription. Spelled as Azure returns them: azurerm compares case.
   resource_providers_to_register = ["Microsoft.AlertsManagement", "Microsoft.App", "Microsoft.DBforPostgreSQL", "microsoft.insights", "Microsoft.OperationalInsights"]
 
   features {
     key_vault {
-      # Purge protection is on, so purging is not possible anyway: key lost means notes lost (MC-22).
+      # Purge protection is on, so purging is not possible anyway: key lost means notes lost.
       purge_soft_delete_on_destroy    = false
       recover_soft_deleted_key_vaults = true
     }

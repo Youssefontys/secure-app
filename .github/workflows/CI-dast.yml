@@ -1,8 +1,6 @@
-# DAST (MIT-46): the ZAP baseline against the app on the runner, on every pull request to main. Passive: it reads
-# headers, cookies and pages, it does not attack, and it only sees what a visitor without an account sees. Every rule of
-# ZAP has a decision in zap-rules.tsv, like the VEX for the scan; a finding without one fails the job. The report is an
-# artifact, and the findings are in the summary of the run. A workflow of its own: it shares nothing with CI-image.yml.
-name: DAST
+# DAST (MIT-46): the passive ZAP baseline against the app on the runner, on every pull request to main. Every rule has
+# a decision in zap-rules.tsv; a finding without one fails the job.
+name: "2 · DAST"
 
 on:
   pull_request:

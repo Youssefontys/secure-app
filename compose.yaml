@@ -27,18 +27,18 @@ services:
         condition: service_healthy
     environment:
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:?set FLASK_SECRET_KEY in .env}
-      # Encrypts the TOTP secret and the notes (MIT-17, MIT-18); lost or replaced means the notes are lost.
+      # Encrypts the TOTP secrets and the notes (MIT-17, MIT-18); lost or replaced, the notes are lost.
       DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?set DATA_ENCRYPTION_KEY in .env}
-      # Only during a key rotation (python rotate_key.py in the container): the version of the new key, and the old key with its version.
+      # Only during a key rotation (python rotate_key.py): the version of the new key, and the old key with its version.
       DATA_ENCRYPTION_KEY_VERSION: ${DATA_ENCRYPTION_KEY_VERSION:-v1}
       DATA_ENCRYPTION_KEY_PREVIOUS: ${DATA_ENCRYPTION_KEY_PREVIOUS:-}
       DATA_ENCRYPTION_KEY_PREVIOUS_VERSION: ${DATA_ENCRYPTION_KEY_PREVIOUS_VERSION:-v1}
       # Locally the app runs on HTTP; without this line the safe default applies (HTTPS only).
       HTTPS_ONLY: "0"
-      # Hackmode, only during the hacking week (MC-18); strict by default and without exceptions.
+      # Hackmode, only during the hacking week; strict by default and without exceptions.
       THROTTLE_IP_MODE: ${THROTTLE_IP_MODE:-strict}
       THROTTLE_PAIR_EXEMPT_USERS: ${THROTTLE_PAIR_EXEMPT_USERS:-}
-      # A role of its own: reading and writing in its own tables, nothing else (MIT-27, MC-08).
+      # A role of its own: reading and writing in its own tables, nothing else (MIT-27).
       DATABASE_URL: postgresql://notes_app:${APP_DB_PASSWORD}@db:5432/notes
     ports:
       - "127.0.0.1:5000:5000"

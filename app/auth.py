@@ -21,7 +21,7 @@ from db import query
 bp = Blueprint("auth", __name__)
 
 PENDING_MAX_SECONDS = 300
-# A session ends after 30 minutes without a request, and 8 hours after the login however active (MIT-29, MC-04).
+# A session ends after 30 minutes without a request, and 8 hours after the login however active (MIT-29).
 # OWASP: 15 to 30 minutes without activity for an application with little at stake.
 IDLE_MAX_SECONDS = 30 * 60
 SESSION_MAX_SECONDS = 8 * 3600
@@ -137,7 +137,7 @@ def register():
         return render_template("auth.html", error="Choose a username of 3 to 20 characters: letters, digits and _."), 400
     if error := passwords.password_problem(password, username=username):
         return render_template("auth.html", error=error), 400
-    # Count only just before hashing: only a registration that really calculates counts (MIT-30, MC-10).
+    # Count only just before hashing: only a registration that really calculates counts (MIT-30).
     if minutes := throttle.attempt(throttle.limit("register_ip", throttle.client_ip(request.remote_addr))):
         error = f"Too many new accounts from this address. {throttle.try_again(minutes)}"
         return render_template("auth.html", error=error), *throttle.refusal(minutes)
@@ -302,7 +302,7 @@ def forgot_password():
         events.event("forgot_failed", **target(user, username))
         return render_template("login_forgot.html", error=FORGOT_WRONG), 400
     throttle.succeeded(*limits)
-    # The recovery code is right; only now does a wrong code count per account, with the lockout of the code step (MIT-06).
+    # The recovery code is right; only now does a wrong code count per account (MIT-06).
     if code_error := check_code(user.id):
         error = code_error.message if code_error.minutes else FORGOT_WRONG
         return render_template("login_forgot.html", error=error), *throttle.refusal(code_error.minutes)
@@ -329,9 +329,8 @@ def logout():
         events.event("logout")
     session.clear()
     response = redirect(url_for("auth.login"))
-    # The browser also empties its cache and storage of this site (OWASP). Not "cookies": a browser clears those for the
-    # whole registrable domain, here all of azurecontainerapps.io and so the apps of others too; the session cookie is
-    # gone already through session.clear().
+    # The browser also empties its cache and storage of this site (OWASP). Not "cookies": that would clear all of
+    # azurecontainerapps.io; session.clear() already removed ours.
     response.headers["Clear-Site-Data"] = '"cache", "storage"'
     return response
 
@@ -366,9 +365,8 @@ def check_code(user_id):
     return CodeError("Incorrect or already used code.", 0)
 
 
-# After a login: how many wrong codes since the previous one, without the own typos of this login. Read and set back
-# to 0 in one statement, so two logins at the same moment do not both report them. Only now, after the last factor:
-# whoever has only the password learns nothing.
+# After a login: the wrong codes since the previous one, read and set to 0 in one statement. Only after the last
+# factor, so whoever has only the password learns nothing.
 def report_wrong_codes(user_id, own):
     row = query("WITH old AS (SELECT totp_failures FROM users WHERE id = %s FOR UPDATE)"
                 " UPDATE users SET totp_failures = 0 FROM old WHERE users.id = %s RETURNING old.totp_failures",

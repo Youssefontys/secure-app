@@ -16,8 +16,7 @@ locals {
     app        = "secure-app"
     managed_by = "terraform"
   }
-  # Server and database; the password comes separately through PGPASSWORD, so the addresses are no secret.
-  # verify-full checks certificate and host name; Microsoft advises against require, because it does not stop a man-in-the-middle.
+  # Without the password, which comes through PGPASSWORD; verify-full checks the certificate and the host name.
   db_address = "${azurerm_postgresql_flexible_server.main.fqdn}:5432/${azurerm_postgresql_flexible_server_database.notes.name}?sslmode=verify-full&sslrootcert=system"
   # The owner only for the schema job; the app logs in with a role of its own (MIT-27).
   database_url_admin = "postgresql://${azurerm_postgresql_flexible_server.main.administrator_login}@${local.db_address}"

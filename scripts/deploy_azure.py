@@ -1,5 +1,5 @@
-# Deploying on Azure: the state storage if it is not there yet (setup_azure.py), the image GitHub built,
-# Terraform, and if you want, deploying from GitHub after your approval (MIT-44). Start through deployment.py.
+# Deploys on Azure: the state storage once, the image GitHub built, Terraform, and optionally deploying from GitHub
+# (MIT-44). Start through deployment.py.
 
 import json
 import re
@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import deployment
-from deployment import REPO, ask, az, check_tools, gh, git, github_repo, hackmode, stop, terraform, yes
+from deployment import REPO, ask, az, az_error, check_tools, gh, git, github_repo, hackmode, stop, terraform, yes
 
 # If a tenant requires MFA, az login skips it (AADSTS50076) and there is no subscription; --tenant does ask for it.
 AZ_LOGIN_HELP = """First sign in to Azure: you are not signed in yet, or no subscription was found.
@@ -27,17 +27,20 @@ AZ_LOGIN_HELP = """First sign in to Azure: you are not signed in yet, or no subs
 # An email address, as an allowlist (MIT-22); the same rule as the validation of alert_email in terraform/variables.tf.
 EMAIL = r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}"
 EMAILS = rf"-|{EMAIL}(,{EMAIL})*"  # none (-), or addresses separated by commas
-# How long the alerts a deploy fires itself stay without a mail, from each opening (alerts.tf, the rule "deploy"): the
-# same 30 minutes as every alert's pause after a mail, so one number everywhere. They look back 15 minutes, so the last
-# firing comes up to 15 minutes after the last Key Vault read: measured on 20-11-2026, reads until 00:39:29, the apply
-# done at 00:40:20, firings at 00:44, 00:49 and 00:54:31. 15 would have fit by 49 seconds; 20 is no pause Azure allows.
+# How long the mails a deploy causes itself are held back (alerts.tf, the rule "deploy"): the same 30 minutes as the
+# pause after every alert. 15 left only 49 seconds to spare (measured), and Azure allows nothing in between.
 MUTE_MINUTES = 30
-# The schema job (app.tf): the names follow from local.name in main.tf, which never changes.
+# The schema job and the app (app.tf): the names follow from local.name in main.tf, which never changes.
 SCHEMA_JOB = ["--resource-group", "rg-notes", "--name", "caj-notes-schema"]
+APP = ["--resource-group", "rg-notes", "--name", "ca-notes"]
+ENVIRONMENT = "cae-notes"
+# The DNS zone of an own domain: apart from rg-notes, because undo keeps it (domain.tf).
+ZONE_RG = "rg-notes-dns"
+# An own domain, as an allowlist (MIT-22): only a subdomain, because only that can point to the app with a CNAME.
+DOMAIN = r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.){2,}[A-Za-z]{2,63}"
 
 
-# Is the image there, and may everyone pull it? It must: Container Apps does not sign in to ghcr.io.
-# Returns its digest (sha256:...), or None: the app is deployed by digest, so what runs cannot change under a tag.
+# The digest (sha256:...) of a public image on ghcr.io, or None: Container Apps does not sign in to ghcr.io.
 def image_digest(repo, tag):
     accept = ("application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, "
               "application/vnd.docker.distribution.manifest.v2+json")
@@ -53,8 +56,7 @@ def image_digest(repo, tag):
         return None
 
 
-# All outputs of Terraform at once, by name; {} without a state. Every call fetches the whole state from Azure, about
-# half a minute, so once before the apply and once after it, not once per value.
+# All outputs of Terraform at once ({} without a state): each call takes about half a minute.
 def outputs():
     result = subprocess.run([shutil.which("terraform"), "-chdir=terraform", "output", "-json"],
                             cwd=REPO, capture_output=True, text=True)
@@ -63,8 +65,7 @@ def outputs():
     return {name: out["value"] for name, out in json.loads(result.stdout or "{}").items() if out.get("value") is not None}
 
 
-# The app follows wherever the state storage actually lives, read live from Azure: one real source, instead of a
-# second region (variables.tf's own default) that only matches by coincidence. "" if backend.conf or the group is gone.
+# The region of the state storage, so the app goes there too; "" if backend.conf or the group is gone.
 def state_region():
     conf = (REPO / "backend.conf").read_text(encoding="utf-8")
     match = re.search(r'resource_group_name\s*=\s*"([^"]+)"', conf)
@@ -73,10 +74,8 @@ def state_region():
     return az("group", "show", "--name", match.group(1), "--query", "location", "-o", "tsv", ignore_error=True) or ""
 
 
-# Opens the window of the rule that holds back the mails a deploy causes itself, from now on for MUTE_MINUTES. Before
-# the first apply the rule does not exist yet (no rule_id), and Terraform gives it a first window itself. A failure
-# only costs a mail about your own deploy, so it warns instead of stopping. Only the opening after Terraform says so:
-# that is the window that counts.
+# Opens the window that holds back the mails a deploy causes itself, for MUTE_MINUTES. A failure only costs such a
+# mail, so it warns instead of stopping.
 def mute_own_alerts(rule_id, announce=True):
     if not rule_id:
         return
@@ -118,10 +117,8 @@ def schema_run_status(run):
     return status
 
 
-# Terraform starts the schema job but does not wait for it, and without it the app cannot log in to the database: every
-# login and registration is a 500. On 20-11-2026 its container never started (the log shows the image pulled, then
-# nothing until the deadline), and started again by hand it was done in 35 s. So wait for its last run here, and if
-# that did not succeed, start it once more. A deploy that did not start it finds the earlier run, and is done at once.
+# Waits for the schema job, which Terraform starts but does not wait for; without it every login is a 500. If its last
+# run failed, it starts it once more (once seen on 20-11-2026).
 def check_schema_job():
     print("\n🗄️  The database: the schema job, which sets the password the app logs in with")
     run = schema_job("execution", "list", "--query", "sort_by([], &properties.startTime)[-1].name")
@@ -138,11 +135,73 @@ def check_schema_job():
               f"      az containerapp job start {' '.join(SCHEMA_JOB)}")
 
 
-# What is wrong in the answers of the app on Azure; empty is fine. The same checks as Deploy on GitHub (CD-azure.yml;
-# change both together): HSTS, the CSP and the other headers, the session cookie with the flags of __Host- (MIT-21,
-# MIT-23, MIT-40), and HTTP that goes to HTTPS with a 301.
+# The own domains on the app, with how each is bound: {name: "SniEnabled" or "Disabled"}; {} without an app.
+def app_domains():
+    rows = az("containerapp", "hostname", "list", *APP, "--query", "[].[name, bindingType]", "-o", "tsv", ignore_error=True)
+    return dict(line.split("\t")[:2] for line in (rows or "").splitlines() if "\t" in line)
+
+
+# az for a step that may fail while DNS is not there yet: None if it worked, otherwise the error of az.
+def az_attempt(*args):
+    result = subprocess.run([shutil.which("az") or "az", *args], capture_output=True, text=True)
+    return None if result.returncode == 0 else az_error(result.stderr)
+
+
+# The DNS zone of the own domain, made once in its own resource group and kept by undo, so the name servers at the
+# registrar are set once (about 0.50 euro a month). Returns its name servers.
+def dns_zone(zone, region):
+    print(f"\n🌐 The DNS zone of {zone}, in {ZONE_RG}")
+    servers = az("network", "dns", "zone", "show", "--resource-group", ZONE_RG, "--name", zone, "--query", "nameServers",
+                 "-o", "tsv", ignore_error=True)
+    if servers:
+        print("   ✅ Already there; at your registrar the name servers must be these four:")
+    else:
+        az("group", "create", "--name", ZONE_RG, "--location", region, "--tags", "app=secure-app", "-o", "none")
+        servers = az("network", "dns", "zone", "create", "--resource-group", ZONE_RG, "--name", zone, "--tags", "app=secure-app",
+                     "--query", "nameServers", "-o", "tsv")
+        print("   ✅ Made. Now, once, at your registrar (for get.tech: the name servers of the domain), replace the name\n"
+              "      servers with these four, and leave out the trailing dot if it does not take it:")
+    for server in servers.split():
+        print(f"      {server}")
+    return servers.split()
+
+
+# Binds the own domain to the app with a free certificate that Azure renews. After the apply, not in Terraform: Azure
+# needs the records of domain.tf to be visible first. Returns its https address, or None.
+def own_domain(domain):
+    print(f"\n🌐 Your own domain: {domain}")
+    domains = app_domains()
+    if domains.get(domain) == "SniEnabled":
+        print("   ✅ On the app, with a certificate that Azure renews itself")
+        return f"https://{domain}"
+    # Right after the apply, or right after you set the name servers, the records may not be visible everywhere yet.
+    for attempt in range(1, 31):
+        if domain not in domains:
+            error = az_attempt("containerapp", "hostname", "add", "--hostname", domain, *APP)
+        else:
+            if domains[domain] == "Disabled":
+                print("   ☕ Azure makes the certificate and binds it; this can take up to 20 minutes.")
+                domains[domain] = "binding"
+            error = az_attempt("containerapp", "hostname", "bind", "--hostname", domain, *APP, "--environment", ENVIRONMENT,
+                               "--validation-method", "CNAME")
+        if error is None and domain not in domains:
+            domains[domain] = "Disabled"
+            continue
+        if error is None and app_domains().get(domain) == "SniEnabled":
+            print("   ✅ On the app, with a certificate that Azure renews itself")
+            return f"https://{domain}"
+        if attempt == 1:
+            print(f"   ⏳ Azure does not see the records yet: {error or 'not bound yet'}\n"
+                  "      Are the name servers at your registrar those of the zone above? A change there can take up to an\n"
+                  "      hour. Trying again every minute, for at most half an hour; Ctrl+C stops, and a new run continues here.")
+        time.sleep(60)
+    print("   ⚠️  Not on the app yet. Check the name servers at your registrar, then run this script again; it continues here.")
+    return None
+
+
+# What is wrong in the answers of the app on Azure; empty is fine. The same checks as CD-azure.yml: change both.
 def site_problems(headers, plain):
-    want = {"Strict-Transport-Security": "max-age=", "Content-Security-Policy": "default-src 'self'",
+    want = {"Strict-Transport-Security": "max-age=63072000; includeSubDomains", "Content-Security-Policy": "default-src 'self'",
             "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
     problems = [f"no {name}: {value}" for name, value in want.items() if value.lower() not in (headers.get(name) or "").lower()]
     cookie = next((c for c in headers.get_all("Set-Cookie") or [] if c.startswith("__Host-session=")), None)
@@ -159,9 +218,7 @@ def site_problems(headers, plain):
     return problems
 
 
-# The app on Azure, asked as a browser would, without following redirects. Terraform sets what decides these answers
-# (HTTPS_ONLY and allow_insecure_connections in app.tf), and this script is what runs Terraform, so they are checked
-# here, after every deployment; Deploy on GitHub only replaces the image. A new revision can take a minute to answer.
+# The app on Azure, asked as a browser would, without following redirects. A new revision can take a minute to answer.
 def live_problems(url):
     class Stay(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *args):
@@ -183,8 +240,8 @@ def live_problems(url):
     return [f"{url}/login did not answer with 200 within 100 seconds"]
 
 
-# The environment azure in GitHub (MIT-44): only main may deploy, and only after your approval. The three IDs as
-# environment secrets: not secret, but this way the public log of a run does not show them. Already there counts as fine.
+# The environment azure in GitHub (MIT-44): only main, only after your approval. The IDs as secrets, so the public log
+# does not show them.
 def setup_github(github, client_id):
     print("\n🚀 GitHub: the environment azure, only for main, with you as the reviewer")
     me = gh("api", "user", "--jq", ".id")
@@ -201,7 +258,7 @@ def setup_github(github, client_id):
     for name, value in ids.items():
         done = done and bool(value) and gh("secret", "set", name, "--env", "azure", "--repo", github, stdin=value) is not None
     if done:
-        print("   ✅ Set: the next merge to main waits for your approval in the Actions tab, then goes to Azure")
+        print("   ✅ Set: the next merge to main waits for your approval in the Actions tab (\"5 · Deploy\"), then goes to Azure")
     else:
         print("   ⚠️  Not everything worked; the app on Azure is fine. Set it by hand in Settings, Environments, azure:\n"
               "      only the branch main, yourself as required reviewer, and the secrets AZURE_CLIENT_ID\n"
@@ -218,9 +275,7 @@ def run():
     subscription, login = (account.splitlines() + ["", ""])[:2]
     print(f"\n☁️  Signed in to Azure, subscription: {subscription}")
 
-    # A merge on GitHub does not reach this folder by itself, and both the image tag and Terraform use what is checked
-    # out here: deployed from an older branch, a fix that is already on main quietly stays off Azure (it happened once,
-    # with an alert fix on 19-11-2026). Without a connection the fetch fails, and then this check is skipped.
+    # Stop if this folder is behind main: a fix already on main would quietly stay off Azure (it happened once).
     if git("fetch", "origin", "main") is not None and git("merge-base", "--is-ancestor", "origin/main", "HEAD") is None:
         stop("This folder is missing commits that are already on main on GitHub; a merge there does not come here by itself.\n"
              "   💡 Get them first:\n"
@@ -228,7 +283,7 @@ def run():
              "      git pull\n"
              "   Then again: python scripts/deployment.py azure", icon="🔄")
 
-    # Chicken and egg: Terraform needs somewhere for its state before it makes anything; a script sets that storage up once.
+    # Chicken and egg: Terraform needs a place for its state before it makes anything; a script sets that up once.
     if (REPO / "backend.conf").exists():
         print("🗄️  Storage for the Terraform state: already there (backend.conf)")
     else:
@@ -249,13 +304,12 @@ def run():
     image = f"ghcr.io/{repo}@{digest}"
     if not digest:
         stop("That image is not on ghcr.io yet, or it is not public.\n"
-             "   💡 Put your last commit on main with a pull request and wait until the GitHub Action Image\n"
+             "   💡 Put your last commit on main with a pull request and wait until the GitHub Action \"1 · Image\"\n"
              "      is green after that, a few minutes:\n"
              f"      https://github.com/{repo}/actions\n"
              "   Then again: python scripts/deployment.py azure", icon="⏳")
     print(f"   ✅ Ready, and Container Apps may pull it: {digest}")
-    # And signed by CI-image.yml on main, the image and its SBoM, as Deploy checks on GitHub. Without gh, or not signed
-    # in to it, that cannot be checked here: then a warning, not a stop.
+    # And signed by CI-image.yml on main, the image and its SBoM; without gh only a warning.
     if gh("auth", "status") is None:
         print("   ⚠️  Not checked whether GitHub signed this image: gh is missing or not signed in (gh auth login).")
     else:
@@ -263,28 +317,34 @@ def run():
             if gh("attestation", "verify", f"oci://{image}", "--repo", github, "--predicate-type", kind, "--source-ref",
                   "refs/heads/main", "--signer-workflow", f"{github}/.github/workflows/CI-image.yml") is None:
                 stop(f"This image has no valid signature ({kind}) from CI-image.yml on main.\n"
-                     "   An image only gets one when the GitHub Action Image runs on main, which it does on every push\n"
+                     "   An image only gets one when the GitHub Action \"1 · Image\" runs on main, which it does on every push\n"
                      f"   there; or start it by hand: https://github.com/{repo}/actions/workflows/CI-image.yml\n"
                      "   Then again: python scripts/deployment.py azure", icon="🔏")
         print("   ✅ Signed by CI-image.yml on main: the image and its SBoM")
 
     print("\n🔧 Terraform: connecting to the state storage")
-    # backend.conf is the only source: after a new bootstrap .terraform still knows the old storage, and then init stops
-    # without -reconfigure. No state goes along; that belongs to the storage.
+    # -reconfigure: after a new bootstrap .terraform still knows the old storage.
     if not terraform("init", "-input=false", "-reconfigure", "-backend-config=../backend.conf"):
         stop("terraform init did not work; the message is above.")
     # What the previous deployment left in the state, read once: the Blue Teamers, deploying from GitHub, the mail rule.
     before = outputs()
 
     hack = hackmode() if deployment.INTERACTIVE else {"THROTTLE_IP_MODE": None, "THROTTLE_PAIR_EXEMPT_USERS": None}
-    # The mail on a lockout (alerts.tf): by default the address you signed in to az with. Not in the repo, which is public.
+    # The alert mails go by default to the address of az login; not in the public repo.
     email = login if re.fullmatch(EMAIL, login) else ""
-    # The Blue Teamers get the same mail (UC-11). A new run offers the same ones again, so they are not dropped.
+    # The Blue Teamers get the same mail. A new run offers the same ones again, so they are not dropped.
     blue = before.get("blue_team_emails") or "-"
     if deployment.INTERACTIVE:
         print("\n📧 On a lockout Azure sends a mail within a few minutes.")
         email = ask("To which address?", email or "-", EMAIL)
         blue = ask("Extra addresses for the Blue Teamers, separated by commas (- for none)", blue, EMAILS)
+    # An own domain: the one already on the app is offered again. Without a terminal only that one is checked.
+    domain = next(iter(app_domains()), "-")
+    if deployment.INTERACTIVE:
+        print("\n🌐 An own domain next to the address of Azure, with a free certificate of Azure; only a subdomain,\n"
+              "   such as notes.example.tech. Once, you set the name servers of the domain at your registrar to those of\n"
+              "   Azure; after that every deployment sets the records itself, and undo removes them.")
+        domain = ask("Which domain (- for none)?", domain, rf"-|{DOMAIN}").lower()
     if not re.fullmatch(EMAIL, email):
         stop("No email address for the alert; run this script in a terminal and fill one in.", icon="📧")
     blue = [] if blue == "-" else blue.split(",")
@@ -301,13 +361,18 @@ def run():
                  f"deploy_from_github={'true' if from_github else 'false'}", f"blue_team_emails={json.dumps(blue)}"]
     if region := state_region():
         variables.append(f"location={region}")
+    if domain != "-":
+        # notes.example.tech: the zone example.tech, the name notes. Before Terraform, so a new zone's name servers
+        # can be set at the registrar while the apply runs.
+        name, zone = domain.rsplit(".", 2)[0], ".".join(domain.rsplit(".", 2)[1:])
+        dns_zone(zone, region or "northeurope")
+        variables += [f"dns_zone={zone}", f"dns_name={name}"]
     if hack["THROTTLE_IP_MODE"]:
         variables += ["throttle_ip_mode=hackweek", "min_replicas=1"]
     if hack["THROTTLE_PAIR_EXEMPT_USERS"]:
         variables.append(f"throttle_pair_exempt_users={hack['THROTTLE_PAIR_EXEMPT_USERS']}")
 
-    # Before Terraform, because its plan already reads the Key Vault secrets while you decide on yes; and again after
-    # it, so a slow yes or a long apply still has the full window behind it.
+    # Before Terraform (its plan already reads Key Vault) and again after it.
     mute_own_alerts(before.get("deploy_mute_rule_id"), announce=False)
     print("\n🏗️  Terraform. It first shows what it is going to do, and only starts when you type yes.\n")
     # The question for yes stays: this turns on resources that cost money.
@@ -320,16 +385,18 @@ def run():
     url = after.get("app_url", "")
     if from_github and signed_in:
         setup_github(github, after.get("deploy_client_id", ""))
+    own = own_domain(domain) if url and domain != "-" else None
     print("\n🔎 On Azure: HTTPS, the headers and the session cookie")
     if not url:
         print("   ⚠️  No address in the Terraform output, so not checked.")
-    elif problems := live_problems(url):
-        stop(f"The app is on {url}, but on Azure:\n" + "\n".join(f"   ❌ {p}" for p in problems) +
+    # On the own domain too: it has its own certificate, and the cookie must work there just the same.
+    elif problems := [f"{address}: {p}" for address in filter(None, (url, own)) for p in live_problems(address)]:
+        stop(f"The app is on {own or url}, but on Azure:\n" + "\n".join(f"   ❌ {p}" for p in problems) +
              "\n   💡 What decides this: HTTPS_ONLY and the ingress in terraform/app.tf, the headers in app/app.py.")
     else:
         print("   ✅ HTTP goes to HTTPS (301), HSTS, CSP, nosniff, no-store, and __Host-session with Secure, HttpOnly,\n"
-              "      SameSite=Lax, Path=/ and no Domain")
-    print(f"\n🎉 Done! The app is on {url}")
-    print("💡 Updating: merge a pull request to main, and approve the deployment in the Actions tab; without GitHub set up,\n"
-          "   wait until the Action Image is green and run this script again.")
+              f"      SameSite=Lax, Path=/ and no Domain{', on both addresses' if own else ''}")
+    print(f"\n🎉 Done! The app is on {own or url}" + (f" (and on {url})" if own else ""))
+    print("💡 Updating: merge a pull request to main, and approve the deployment in the Actions tab (\"5 · Deploy\"); without GitHub set up,\n"
+          "   wait until the Action \"1 · Image\" is green and run this script again.")
     print("💡 Everything gone again, so it costs nothing: python scripts/deployment.py undo\n")

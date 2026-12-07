@@ -1,4 +1,4 @@
-# CSRF token per session (MIT-20): every form sends it along, and another site does not know it (MC-05).
+# CSRF token per session (MIT-20): every form sends it along, and another site does not know it.
 
 import hmac
 import secrets
@@ -24,9 +24,8 @@ def check():
         return None
     expected = token()
     if request.method == "POST":
-        # Fetch Metadata (MC-05): a modern browser says so itself, before the token is even read. Sec-Fetch-Site is
-        # missing for an older browser or a script, so fall back to Origin; both missing is not a browser calling
-        # cross-site, so that is left to the token, which is only read if the request did not come from another site.
+        # Fetch Metadata first: a modern browser says itself where a request comes from; otherwise Origin. With
+        # neither, it is not a browser cross-site, and the token decides.
         site = request.headers.get("Sec-Fetch-Site")
         origin = request.headers.get("Origin")
         cross_site = site == "cross-site" or (site is None and origin is not None and origin != request.url_root.rstrip("/"))

@@ -1,17 +1,17 @@
-"""Encryption: the TOTP secret and the notes encrypted and bound to their place, the passwords with Argon2id
-(MIT-17 to MIT-19), and the rotation of the data key. Runs through securitytest.py."""
+# Encryption: the TOTP secret and the notes encrypted and bound to their place, the passwords with Argon2id
+# (MIT-17 to MIT-19), and the rotation of the data key. Runs through securitytest.py.
 from securitytest import *
 
 
 def took(name):
-    """How long a failed login for this name takes, in seconds."""
+    # How long a failed login for this name takes, in seconds.
     s = time.perf_counter()
     req(client(), "/login", {"username": name, "password": "wrong-password-123"})
     return time.perf_counter() - s
 
 
 def run():
-    print("== encryption (MIT-17)")
+    section("ENCRYPTION (MIT-17)")
     unlock()
     c9, secd, _ = account("testacc9")
     c10 = account("testacc10")[0]
@@ -29,7 +29,7 @@ def run():
     r = req(f, "/account/2fa")
     check("  new secret, and the setup works", (r[0], req(f, "/account/2fa", {"code": fresh(secret(r[1]), "testacc11")})[0]), (200, 200))
 
-    print("== passwords hashed (MIT-19)")
+    section("PASSWORDS HASHED (MIT-19)")
     hd, he = sql("SELECT password_hash FROM users WHERE username = 'testacc9'"), sql("SELECT password_hash FROM users WHERE username = 'testacc10'")
     check("Argon2id with the OWASP setting, without the password", (hd.startswith("$argon2id$v=19$m=19456,t=2,p=1$"), PW in hd), (True, False))
     check("  same password, different hash (own salt)", hd != he, True)
@@ -45,7 +45,7 @@ def run():
     print(f"      (median known {known[1]*1000:.0f} ms, unknown {unknown[1]*1000:.0f} ms)")
     unlock()
 
-    print("== notes encrypted (MIT-18)")
+    section("NOTES ENCRYPTED (MIT-18)")
     req(c9, "/", {"title": "Bike lock", "body": "Opens with 4821."})
     req(c10, "/", {"title": "From testacc10", "body": "Own text."})
     row = sql("SELECT title || ' ' || body FROM notes WHERE user_id = (SELECT id FROM users WHERE username = 'testacc9')")
@@ -58,14 +58,14 @@ def run():
     sql("UPDATE notes SET title = body, body = title WHERE user_id = (SELECT id FROM users WHERE username = 'testacc9')")
     check("  title and body swapped: unreadable", req(c9, "/")[1].count("(unreadable)"), 2)
 
-    print("== key rotation (MIT-17, MIT-18)")
+    section("KEY ROTATION (MIT-17, MIT-18)")
     cr, _, _ = account("testrot1")
     req(cr, "/", {"title": "Rotate me", "body": "Same text after."})
     old_key = in_app("import os; print(os.environ['DATA_ENCRYPTION_KEY'])").stdout.strip()
     new_key = in_app("import secrets; print(secrets.token_hex(32))").stdout.strip()
     uid = sql("SELECT id FROM users WHERE username = 'testrot1'")
     forward = (f"DATA_ENCRYPTION_KEY={new_key}", "DATA_ENCRYPTION_KEY_VERSION=v2", f"DATA_ENCRYPTION_KEY_PREVIOUS={old_key}")
-    # Only the values of this account count: rows that earlier tests broke on purpose stay unreadable, in both directions.
+    # Only this account counts: rows that earlier tests broke on purpose stay unreadable.
     other = lambda like: sql(f"SELECT count(*) FROM (SELECT totp_secret AS v FROM users WHERE id = {uid} UNION ALL SELECT title FROM notes WHERE user_id = {uid}"
                              f" UNION ALL SELECT body FROM notes WHERE user_id = {uid}) x WHERE v IS NOT NULL AND v NOT LIKE '{like}'")
     out = in_app("rotate_key.py", *forward, run=("python",))

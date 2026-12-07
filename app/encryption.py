@@ -15,11 +15,11 @@ def _key(name):
     return key
 
 
-# 256 bits, outside the database: locally from .env, on Azure from Key Vault (A-09).
+# 256 bits, outside the database: locally from .env, on Azure from Key Vault.
 # Goes into every stored value as a version, so a new key can sit next to the old one (key rotation, see rotate_key.py).
 KEY_VERSION = os.environ.get("DATA_ENCRYPTION_KEY_VERSION", "v1")
 _KEYS = {KEY_VERSION: _key("DATA_ENCRYPTION_KEY")}
-# During a rotation also the key that was current before, under its own version: only to read values that are not yet re-encrypted.
+# During a rotation also the previous key, only to read values that are not re-encrypted yet.
 if os.environ.get("DATA_ENCRYPTION_KEY_PREVIOUS"):
     _previous = os.environ.get("DATA_ENCRYPTION_KEY_PREVIOUS_VERSION", "v1")
     if _previous == KEY_VERSION:

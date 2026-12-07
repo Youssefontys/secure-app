@@ -1,15 +1,10 @@
-# Scans the published image again every day, with the vulnerabilities known that day (MC-11): a CVE published after the
-# image was built does not wait for the next push to show up. The same pinned Trivy and the same brake as the scan in
-# CI-image.yml, on the image that main points to now (the tag app-<tree>, which never moves). A finding makes the run
-# fail, and GitHub mails whoever last changed this schedule. Publishes and deploys nothing; Deploy only listens to Image.
-# Also on a pull request that changes this file, so a change to the rescan proves itself against the real image.
-name: Rescan
+# Scans the image of main again every day, with the same Trivy and brake as CI-image.yml, so a CVE published after the
+# build shows up. A finding fails the run and GitHub mails. Also on a pull request that changes this file.
+name: "4 · Rescan"
 
 on:
   schedule:
-    # Every day at 04:40 Dutch time, summer and winter alike (GitHub shifts it with daylight saving; 04:40 is never in the
-    # hour that is skipped): at night, so the result is there in the morning, and not on the hour or the half hour, when
-    # the queue of scheduled runs on GitHub is busiest.
+    # 04:40 Dutch time all year: the result is there in the morning, and not on the hour, when GitHub is busiest.
     - cron: "40 4 * * *"
       timezone: "Europe/Amsterdam"
   pull_request:

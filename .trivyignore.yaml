@@ -1,9 +1,4 @@
-# The decision per finding of Trivy on terraform/ (MIT-47, CI-iac.yml): a finding without a decision here fails the job.
-# Per finding the rule, the file and the reason, like the VEX for the image and zap-rules.tsv for ZAP. A fixed finding is
-# removed from this file, so that it fails again if it comes back. The same nine findings as in the BoK (Week 6).
-# A finding that is not decided yet has an expired_at: after that date it fails the job again, so "not decided" cannot stay forever.
-# The three below were due 7-12-2026, the first day of the hacking week itself (plan.md); pushed to 14-12-2026,
-# the Monday after, so a hotfix during that week cannot get blocked by an unrelated, already-known finding.
+# A decision per finding of Trivy on terraform/ (MIT-47, CI-iac.yml): the rule, the file and the reason.
 misconfigurations:
   - id: AZU-0013
     paths:

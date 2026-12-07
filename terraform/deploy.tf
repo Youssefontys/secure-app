@@ -1,6 +1,5 @@
-# Deploying from GitHub (MIT-44): an identity of its own, which only a GitHub Actions job in the environment azure of this
-# repo may use, through OIDC and without a password or key. It may only change the container app. Only with
-# deploy_from_github: without it there is nothing a token could be exchanged for.
+# Deploying from GitHub (MIT-44): an identity for a job in the environment azure only, through OIDC without a password
+# or key, that may only change the container app. Only with deploy_from_github.
 resource "azurerm_user_assigned_identity" "deploy" {
   count               = var.deploy_from_github ? 1 : 0
   name                = "id-${local.name}-deploy"
@@ -9,8 +8,7 @@ resource "azurerm_user_assigned_identity" "deploy" {
   tags                = local.tags
 }
 
-# Azure only accepts a token of a job in the environment azure; that environment only allows main and waits for an
-# approval (deploy_azure.py sets it up). The subject must match exactly, with the IDs if GitHub puts them in.
+# Only a token of a job in the environment azure, which allows only main and waits for an approval.
 resource "azurerm_federated_identity_credential" "github" {
   count                     = var.deploy_from_github ? 1 : 0
   name                      = "github-environment-azure"
@@ -20,8 +18,7 @@ resource "azurerm_federated_identity_credential" "github" {
   subject                   = "${var.github_oidc_prefix}:environment:azure"
 }
 
-# Only what replacing the image needs: reading and writing the container app and seeing its revisions. Not on the
-# resource group: then it could also change the database, the job or the network.
+# Only what replacing the image needs; not the resource group, or it could change the database too.
 resource "azurerm_role_definition" "deploy" {
   count       = var.deploy_from_github ? 1 : 0
   name        = "Deploy image of ${local.unique}"

@@ -11,9 +11,7 @@ CREATE TABLE users (
     -- two-step verification it goes up; a cookie with an older version then no longer counts (MIT-09).
     session_version INTEGER NOT NULL DEFAULT 0,
 
-    -- Two-step verification with TOTP (RFC 6238). The secret is set during the setup,
-    -- but only counts once totp_enabled is true: that happens after a first valid code.
-    -- The secret is stored encrypted (MIT-17).
+    -- TOTP (RFC 6238), stored encrypted (MIT-17); it only counts once a first valid code set totp_enabled.
     totp_secret       TEXT,
     totp_enabled      BOOLEAN NOT NULL DEFAULT false,
     -- The time step of the last accepted code. A code from the same or an earlier step
@@ -50,9 +48,8 @@ CREATE TABLE notes (
 -- Postgres does not index a foreign key column by itself; every fetch and ownership check filters on it.
 CREATE INDEX ON notes (user_id);
 
--- The app logs in as this role, not as the owner (MIT-27): reading and writing in its
--- own tables, and nothing else. No creating or dropping tables, no roles, no
--- files or programs through COPY. db/app-password.sh sets the password, so it is not in this file.
+-- The app logs in as this role, not as the owner (MIT-27): only reading and writing its own tables. The password
+-- comes from db/app-password.sh, not from this file.
 CREATE ROLE notes_app LOGIN;
 GRANT SELECT, INSERT, UPDATE, DELETE ON users, notes, auth_throttle TO notes_app;
 GRANT USAGE ON SEQUENCE users_id_seq, notes_id_seq TO notes_app;

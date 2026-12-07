@@ -1,4 +1,4 @@
-# One network for app and database: the database gets no public address (B-02, F-03).
+# One network for app and database: the database gets no public address.
 resource "azurerm_virtual_network" "main" {
   name                = "vnet-${local.name}"
   location            = azurerm_resource_group.main.location
@@ -29,8 +29,7 @@ resource "azurerm_subnet" "db" {
   resource_group_name  = azurerm_resource_group.main.name
   virtual_network_name = azurerm_virtual_network.main.name
   address_prefixes     = ["10.20.1.0/28"]
-  # Azure sets this itself at the first server, for archiving the transaction log (WAL) to Storage. Recorded here,
-  # otherwise the next apply removes it.
+  # Azure sets this itself at the first server (WAL archiving); here, so the next apply does not remove it.
   service_endpoint {
     service = "Microsoft.Storage"
   }

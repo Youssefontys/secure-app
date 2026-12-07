@@ -3,9 +3,7 @@
 #        python scripts/deployment.py local    locally; without a terminal (as in CI) without questions
 #        python scripts/deployment.py azure    the state storage (once), the image from GitHub, and Terraform
 #        python scripts/deployment.py undo     everything gone again, on Azure and locally; asks per step
-# Each target is in a file of its own (deploy_local.py, deploy_azure.py, undo.py); what they share is here: paths,
-# questions, stopping and hackmode.
-# Works on Windows and Linux: no shell, only lists of arguments.
+# Each target has a file of its own; what they share is here. Works on Windows and Linux: no shell, only argument lists.
 
 import re
 import shutil
@@ -13,12 +11,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-# The targets import what they share from this file. As a script it is called __main__; this way it is the same module
-# under both names, with the same INTERACTIVE.
+# The same module as __main__ and as deployment, so the targets share one INTERACTIVE.
 sys.modules.setdefault("deployment", sys.modules[__name__])
 
-# Emoji also when the output goes to a pipe or file: Python before 3.15 writes cp1252 there on Windows.
-# A stream without reconfigure (IDLE, a test) can already do Unicode.
+# Emoji also in a pipe or file: Python before 3.15 writes cp1252 there on Windows.
 for stream in (sys.stdout, sys.stderr):
     if hasattr(stream, "reconfigure"):
         stream.reconfigure(encoding="utf-8")
@@ -34,8 +30,7 @@ NEEDS = {
               ("terraform", "Terraform 1.11 or newer, for the resources"),
               ("git", "Git, to find the image GitHub built from your app/")],
 }
-# Without a terminal no questions: then the defaults apply. ask() turns it off on EOF, so read it in the targets as
-# deployment.INTERACTIVE, not through a from-import that keeps the old value.
+# Without a terminal no questions, only defaults. ask() turns it off on EOF: read it as deployment.INTERACTIVE.
 INTERACTIVE = sys.stdin.isatty()
 
 
@@ -45,8 +40,7 @@ def stop(message, icon="❌"):
 
 
 # A question with a default; only an answer that fully matches pattern (allowlist, MIT-22). shown replaces what is
-# between the brackets, for example with options that are no longer possible; without a default there are none.
-# No input (EOF) counts as no terminal: on Windows NUL also looks like one.
+# between the brackets. No input (EOF) counts as no terminal.
 def ask(question, default, pattern, shown=None):
     global INTERACTIVE
     prompt = f"{question} [{shown or default}]: " if shown or default else f"{question}: "
@@ -79,7 +73,7 @@ def check_tools(target):
               else "   ➖ gh: not found or not signed in (gh auth login); optional, only for deploying from GitHub")
 
 
-# Hackmode for the hacking week (MC-18), off by default. Returns the settings, or None per setting.
+# Hackmode for the hacking week, off by default. Returns the settings, or None per setting.
 def hackmode():
     print("\n🏫 Hackmode, only for the hacking week, when the whole class attacks from one school address:\n"
           "   n  🙂 normal (default): per address 20 failed login attempts per quarter of an hour and 10 new accounts per hour\n"
@@ -93,8 +87,7 @@ def hackmode():
     return {"THROTTLE_IP_MODE": "hackweek", "THROTTLE_PAIR_EXEMPT_USERS": None if demo == "-" else demo}
 
 
-# Terraform in terraform/, with the output and the questions simply in this terminal. On Ctrl+C Terraform stops cleanly
-# by itself; it is not killed, otherwise the state stays locked.
+# Terraform in this terminal. On Ctrl+C it stops cleanly by itself; killing it would leave the state locked.
 def terraform(*args):
     process = subprocess.Popen([shutil.which("terraform"), "-chdir=terraform", *args], cwd=REPO)
     while True:
@@ -111,8 +104,7 @@ def az_error(stderr):
     return "\n".join([first, *(line for line in lines[1:] if not ((value := line.partition(": ")[2]) and value in first))])
 
 
-# The Azure CLI, without a shell (on Windows az is a .cmd file): the output, or on an error stop, or None with
-# ignore_error.
+# The Azure CLI without a shell: the output, or on an error stop (or None with ignore_error).
 def az(*args, ignore_error=False):
     result = subprocess.run([shutil.which("az") or "az", *args], capture_output=True, text=True)
     if result.returncode == 0:
@@ -128,7 +120,7 @@ def git(*args):
     return result.stdout.strip() if result.returncode == 0 else None
 
 
-# owner/name of the GitHub repo, from the remote origin; also for whoever copied the repo. An allowlist (MIT-22).
+# owner/name of the GitHub repo, from the remote origin, as an allowlist (MIT-22).
 def github_repo():
     match = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", git("remote", "get-url", "origin") or "")
     return match and match.group(1)
@@ -162,7 +154,7 @@ if __name__ == "__main__":
         choice = "local"
     if choice not in TARGETS:
         stop(f"Unknown choice: {choice!r}. Choose local, azure or undo.", icon="🤔")
-    # Ctrl+C stops with a message instead of a traceback; what was done before it stays, and a new run continues.
+    # Ctrl+C: a message instead of a traceback; a new run continues.
     try:
         TARGETS[choice].run()
     except KeyboardInterrupt:

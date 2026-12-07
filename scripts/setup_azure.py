@@ -1,9 +1,8 @@
 # Sets up the storage for the Terraform state on Azure once; after that Terraform does the rest (deployment.py azure).
 # - The storage is encrypted with its own key (RSA 4096) in Key Vault, with purge protection.
 # - Separated roles: whoever runs this manages the key; the identity of the storage may only use it.
-# - No shell: every command is a list of arguments. On Windows az is a .cmd file and cmd.exe still reads
-#   the arguments again, so the real protection is the allowlist on all input (letters, digits, - _ .).
-# Taken from BOK-SECENGINEER, then adapted; the changes are in the git history. Works on Windows and Linux.
+# - No shell, and an allowlist on all input (letters, digits, - _ .): on Windows cmd.exe still reads the arguments.
+# Adapted from BOK-SECENGINEER. Works on Windows and Linux.
 
 import random
 import shutil
@@ -18,12 +17,10 @@ from deployment import ask, az, az_error, stop, yes
 
 # backend.conf goes into the root folder of the repo, where deployment.py and terraform init look for it.
 BACKEND_CONF = Path(__file__).resolve().parent.parent / "backend.conf"
-# The same region as terraform/variables.tf; see plan.md section 11 for why not France Central since 19-11-2026.
+# The same region as terraform/variables.tf.
 DEFAULT_LOCATION = "northeurope"
 # Struck through in the question; whoever already has resources there may still type one of these in.
-# France Central: Azure now refuses the Burstable PostgreSQL SKU there (region by region, not only there).
-# West Europe: takes no new tenants (RequestDisallowedByAzure). Germany West Central: this subscription may not
-# create PostgreSQL there. Belgium Central: no Log Analytics scheduled-query alert there.
+# They refused PostgreSQL B1ms, new tenants or a log alert for this subscription.
 CLOSED_LOCATIONS = ("francecentral", "westeurope", "germanywestcentral", "belgiumcentral")
 DEFAULT_RG_NAME = "rg-tfstate-mgmt"
 PROPAGATION_WAIT = 120
@@ -39,7 +36,7 @@ sys.excepthook = lambda kind, value, tb: (print("\n✋ Stopped with Ctrl+C.\n\n�
                                          else sys.__excepthook__(kind, value, tb))
 
 
-# Like az, but try again while Azure is still busy; "already exists" counts as success. Only a new attempt reports itself.
+# Like az, but tries again while Azure is still busy; "already exists" counts as success.
 def az_retry(*args, tries=10, delay=10):
     for attempt in range(1, tries + 1):
         result = subprocess.run([shutil.which("az") or "az", *args], capture_output=True, text=True)
@@ -67,8 +64,7 @@ if not deployment.INTERACTIVE:
     stop("Setting up the state storage asks a few questions; run python scripts/deployment.py azure in a terminal.",
          icon="⌨️")
 
-# 1. Signed in and the subscription; read the IDs only after that, also the tenant of another subscription.
-# Starting az login here is not possible: az() captures the output, and then the subscription choice waits invisibly.
+# 1. Signed in, and the subscription. Not az login here: az() captures its output, so its question would be invisible.
 name = az("account", "show", "--query", "name", "-o", "tsv", ignore_error=True)
 if not name:
     stop("First sign in to Azure: az login\n"
@@ -131,8 +127,7 @@ print(f"🗝️  Own key (RSA 4096): {key_name}")
 time.sleep(15)
 az_retry("keyvault", "key", "create", "--vault-name", kv_name, "--name", key_name, "--kty", "RSA", "--size", "4096", "-o", "none")
 
-# D. The storage, encrypted with that key, only over HTTPS and not public.
-# Without account keys: otherwise whoever may request the keys reads the state outside the roles; Terraform signs in through Entra.
+# D. The storage, encrypted with that key, only over HTTPS, not public, and without account keys (Entra only).
 print(f"📦 Storage: {sa_name}, encrypted with that key, only over HTTPS and without account keys")
 kv_uri = az("keyvault", "show", "--name", kv_name, "--query", "properties.vaultUri", "-o", "tsv")
 az_retry("storage", "account", "create", "--name", sa_name, "--resource-group", rg, "--location", location,

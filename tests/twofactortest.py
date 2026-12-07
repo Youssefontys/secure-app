@@ -1,9 +1,9 @@
-"""Two-step verification: mandatory after the first password, logging in with the code, setting it up again and the
-recovery code (MIT-05 to MIT-09, MIT-12). Runs through securitytest.py."""
+# Two-step verification: mandatory after the first password, logging in with the code, setting it up again and the
+# recovery code (MIT-05 to MIT-09, MIT-12). Runs through securitytest.py.
 from securitytest import *
 
 
-# RFC 6238 appendix B (SHA1, 8 digits, the secret "12345678901234567890") and RFC 4226 appendix D (counter 0 to 9, 6 digits): T-35.
+# The test vectors of RFC 6238 appendix B (SHA1, 8 digits) and RFC 4226 appendix D (counter 0 to 9, 6 digits).
 RFC_PROBE = """import base64, totp
 key = base64.b32encode(b"12345678901234567890").decode()
 t = [(59, "94287082"), (1111111109, "07081804"), (1111111111, "14050471"), (1234567890, "89005924"), (2000000000, "69279037"), (20000000000, "65353130")]
@@ -12,10 +12,10 @@ print(sum(totp.code_at(key, s // 30, digits=8) == c for s, c in t) + sum(totp.co
 
 
 def run():
-    print("== TOTP against the RFC test vectors (T-35)")
+    section("TOTP AGAINST THE RFC TEST VECTORS")
     check("all 16 vectors of RFC 6238 and RFC 4226", in_app(RFC_PROBE).stdout.strip(), "16")
 
-    print("== mandatory two-step verification")
+    section("MANDATORY TWO-STEP VERIFICATION")
     c = client()
     req(c, "/register", {"username": "testacc1", "password": PW})
     r = req(c, "/login", {"username": "testacc1", "password": PW})
@@ -39,7 +39,7 @@ def run():
     check("setup page after turning it on", loc(req(c, "/account/2fa")), "302 /account")
     check("logging out from the setup page works", loc(req(client(), "/logout", {})), "302 /login")
 
-    print("== logging in")
+    section("LOGGING IN")
     a = client()
     check("password", loc(req(a, "/login", {"username": "testacc1", "password": PW})), "302 /login/2fa")
     check("half login: /", loc(req(a, "/")), "302 /login")
@@ -53,7 +53,7 @@ def run():
     check("GET /register when logged in", loc(req(a, "/register")), "302 /")
     check("register twice", req(client(), "/register", {"username": "testacc1", "password": PW})[0], 409)
 
-    print("== wrong codes since the last login")
+    section("WRONG CODES SINCE THE LAST LOGIN")
     _, secw, _ = account("testacc15")
     x = password_step("testacc15")
     check("someone else: the password, then two wrong codes", [req(x, "/login/2fa", {"code": "000000"})[0] for _ in range(2)], [400, 400])
@@ -66,12 +66,12 @@ def run():
     check("  database: back to 0", sql("SELECT totp_failures FROM users WHERE username = 'testacc15'"), "0")
     check("  once: the next login has none", msg(req(login("testacc15", secw), "/")[1]), "-")
 
-    print("== set up again, new recovery code")
+    section("SET UP AGAIN, NEW RECOVERY CODE")
     # The new recovery code on an account of its own: testacc1 then needs fewer codes in a short time.
     ad, secad, _ = account("testacc2")
     check("new recovery code with a wrong code", req(ad, "/account/2fa/recovery", {"current_password": PW, "code": "000000"})[0], 400)
     check("  a typo while logged in is not counted for the next login", sql("SELECT totp_failures FROM users WHERE username = 'testacc2'"), "0")
-    check("  with a good code but without the password (MC-29)", req(ad, "/account/2fa/recovery", {"code": fresh(secad, "testacc2")})[0], 400)
+    check("  with a good code but without the password", req(ad, "/account/2fa/recovery", {"code": fresh(secad, "testacc2")})[0], 400)
     r = req(ad, "/account/2fa/recovery", {"current_password": PW, "code": fresh(secad, "testacc2")})
     recovery(r[1])
     rc_before = rc
@@ -79,7 +79,7 @@ def run():
     check("  Continue goes back to the profile", re.search(r'id="recovery-done" href="([^"]+)"', r[1]).group(1), "/account")
     a3 = login("testacc1", sec)
     check("set up again with a wrong code", req(a, "/account/2fa/reset", {"current_password": PW, "code": "000000"})[0], 400)
-    check("  with a good code but without the password (MC-29)", (req(a, "/account/2fa/reset", {"code": fresh(sec, "testacc1")})[0],
+    check("  with a good code but without the password", (req(a, "/account/2fa/reset", {"code": fresh(sec, "testacc1")})[0],
           sql("SELECT totp_enabled FROM users WHERE username = 'testacc1'")), (400, "t"))
     check("set up again with password and code", loc(req(a, "/account/2fa/reset", {"current_password": PW, "code": fresh(sec, "testacc1")})),
           "302 /account/2fa")
@@ -89,7 +89,7 @@ def run():
     rc = recovery(req(a, "/account/2fa", {"code": fresh(sec, "testacc1")})[1])
     check("  set up anew", req(a, "/")[0], 200)
 
-    print("== recovery code")
+    section("RECOVERY CODE")
     h = password_step("testacc1")
     check("code page has a recovery link", 'href="/login/recover"' in req(h, "/login/2fa")[1], True)
     check("wrong recovery code", req(h, "/login/recover", {"code": "0" * 32})[0], 400)

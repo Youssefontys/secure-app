@@ -1,10 +1,7 @@
-# Builds the image, makes its SBoM and scans it: on every pull request to main in the job check, which then also runs
-# the security test and publishes nothing, and on every push to main again in the job image, which puts the image on
-# ghcr.io after a clean scan, with the token of the run (research, subquestion 1).
-# A package created this way gets the visibility of the repo.
-# Two tags, never latest (MIT-03): the commit, and the content of app/ (the tree hash of git), so a commit that only
-# changes something outside app/ points to the same image.
-name: Image
+# Builds the image, makes its SBoM and scans it. On a pull request (job check) also the security test; on a push to
+# main (job image) it publishes to ghcr.io after a clean scan. Two tags, never latest (MIT-03): the commit, and the
+# tree hash of app/.
+name: "1 · Image"
 
 on:
   pull_request:
@@ -43,9 +40,7 @@ jobs:
         name: Lint the Dockerfile
         run: docker run --rm -i "$HADOLINT" < app/Dockerfile
 
-      # The workflows themselves, next to CodeQL's own "actions" analysis: an unpinned action, a dangerous trigger or a
-      # template-injection risk is caught here, not after it already reached main. The run's own token (MIT-34, no extra
-      # permission) puts it online, so it also checks a pinned commit against the tag it claims to be.
+      # The workflows themselves: an unpinned action, a dangerous trigger or template injection is caught before main.
       - &zizmor
         name: Lint the workflows (zizmor)
         env:
@@ -61,9 +56,8 @@ jobs:
             -t "$image:$GITHUB_SHA" -t "$image:app-$(git rev-parse HEAD:app)" app
           echo "IMAGE=$image" >> "$GITHUB_ENV"
 
-      # The SBoM (MIT-36): all components of the image as CycloneDX, only the list, without vulnerabilities. Trivy reads
-      # the image as a tar file, without the Docker socket, so it cannot change the image that is pushed later.
-      # Trivy names the main component after the tar file; jq puts the name and tag of the image there instead.
+      # The SBoM (MIT-36): every component of the image as CycloneDX, read from a tar file, without the Docker socket.
+      # jq puts the name and tag of the image in the main component.
       - &sbom
         name: Make SBoM
         run: |
@@ -71,7 +65,7 @@ jobs:
           docker run --rm -v "$RUNNER_TEMP:/scan" "$TRIVY" image --input /scan/image.tar --format cyclonedx --output /scan/sbom.json --quiet
           jq --arg name "$IMAGE:$GITHUB_SHA" '.metadata.component.name = $name' "$RUNNER_TEMP/sbom.json" > sbom.cdx.json
 
-      # Kept with the run, also if the scan after this finds a vulnerability; GitHub keeps it 90 days, the maximum for a public repo.
+      # Kept 90 days with the run, also if the scan finds something.
       - &keep
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -95,16 +89,13 @@ jobs:
             [.statements[] | select(ok | not) | .vulnerability.name] | if . == [] then true else error("invalid: \(.)") end
           ' vex/openvex.json
 
-      # The brake (MIT-35), on the SBoM: every known vulnerability of HIGH or CRITICAL makes the job fail, also if there is no
-      # fix yet, unless vex/openvex.json says for that version that the image is not affected (MIT-41, research subquestion 2).
-      # The filtered findings are listed separately in the log. On a pull request the ruleset then blocks the merge, on a
-      # push the job stops before publishing.
+      # The brake (MIT-35): every HIGH or CRITICAL fails the job, also without a fix, unless vex/openvex.json says the
+      # image is not affected (MIT-41). It blocks the merge, or stops before publishing.
       - &scan
         name: Scan for known vulnerabilities
         run: docker run --rm -v "$PWD:/scan" "$TRIVY" sbom /scan/sbom.cdx.json --severity HIGH,CRITICAL --vex /scan/vex/openvex.json --show-suppressed --exit-code 1 --no-progress
 
-      # Secrets in the files of the repo (MIT-45): the secret scanner of Trivy, the same pinned version, on the checkout. .git is
-      # skipped: a pull request only adds files, and push protection of GitHub guards the pushes.
+      # Secrets in the files of the repo (MIT-45), with the same Trivy; push protection of GitHub guards .git.
       - name: Scan for secrets
         run: docker run --rm -v "$PWD:/scan" "$TRIVY" fs --scanners secret --skip-dirs .git --exit-code 1 --no-progress /scan
 
@@ -118,17 +109,14 @@ jobs:
             exit 1
           fi
 
-      # The security test (tests/securitytest.py) against the stack of compose.yaml, only in the check: if a check fails,
-      # the job fails and the ruleset blocks the merge (MIT-39). Without a terminal deployment.py asks no questions and makes
-      # throwaway secrets in .env, which only exist on this runner.
+      # The security test against the local stack, with throwaway secrets: a failing check blocks the merge (MIT-39).
       - name: Security test
         timeout-minutes: 20
         run: |
           python3 scripts/deployment.py local < /dev/null
           python3 -u tests/securitytest.py --wipe
 
-  # On a push to main, or by hand: the same steps, and only after a clean scan to ghcr.io.
-  # Only from main, also by hand: otherwise workflow_dispatch on another branch publishes an image that no check has seen.
+  # On a push to main, or by hand: the same steps, then to ghcr.io. Only from main, so no unchecked image is published.
   image:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -141,14 +129,10 @@ jobs:
     steps:
       - *checkout
       - *lint
-      # No zizmor here: it gets the token of the job, and in this job that may push packages and write attestations.
-      # The workflows on main only got there through a pull request, whose required check ran zizmor with a read-only
-      # token; a tool from outside gets no more rights than it needs (MIT-34).
+      # No zizmor here: this token may push packages, and the check already ran zizmor with a read-only one (MIT-34).
 
-      # The tag app-<tree> never moves: if the image of this app/ is on ghcr.io already, that one is pulled, scanned again
-      # with the vulnerabilities of today and given the tag of this commit, instead of a new build under the same tag.
-      # A new build of the same code has another digest, so the image that was scanned and approved would no longer be
-      # the one behind the tag. Only an app/ that is not there yet is built.
+      # The tag app-<tree> never moves: an image of this app/ already on ghcr.io is reused and scanned again, not built
+      # again under the same tag with another digest.
       - name: Build, or reuse the published image
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
@@ -157,7 +141,7 @@ jobs:
             echo "app-$tree is published already: reusing $(docker inspect --format '{{index .RepoDigests 0}}' "$image:app-$tree")"
             docker tag "$image:app-$tree" "$image:$GITHUB_SHA"
           elif ! grep -qiE "manifest unknown|name unknown|not found|denied" "$RUNNER_TEMP/pull.log"; then
-            # Any other error (the network, ghcr.io down) is not "the tag is not there": building now would move the tag.
+            # Any other error (network, ghcr.io down) is not "the tag is not there": building would move the tag.
             cat "$RUNNER_TEMP/pull.log"; exit 1
           else
             docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
@@ -180,10 +164,8 @@ jobs:
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")
           echo "DIGEST=${digest#*@}" >> "$GITHUB_ENV"
 
-      # Signed proof, on ghcr.io next to the image, that this image and this SBoM come from this workflow on main
-      # (GitHub's artifact attestations, signed with Sigstore). Deploy and deploy_azure.py check both before deploying.
-      # A reused image gets them again, from this run: same image, same digest. No storage record: that is an
-      # organisation feature, and it would need one more permission.
+      # Signed proof (artifact attestations, Sigstore) that this image and its SBoM come from this workflow on main.
+      # Deploy and deploy_azure.py check both before deploying.
       - name: Sign the provenance of the image
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
