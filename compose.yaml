@@ -3,7 +3,7 @@
 services:
   db:
     # Pinned on version and digest (MIT-03), like the base image of the app.
-    image: postgres:18.7-trixie@sha256:2ea8630df176ad090ec92136dee850397c5af8781e4bcf2e4162593691c61bbc
+    image: postgres:19.0-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     environment:
       POSTGRES_DB: notes
       POSTGRES_USER: notes_owner
