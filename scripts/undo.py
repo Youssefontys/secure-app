@@ -37,6 +37,9 @@ def run():
               "      by itself on a new deployment, so it stays.")
         # Without Azure the environment only makes every push to main wait for nothing.
         github = github_repo()
+        # Without this variable "5 · Deploy" no longer runs, so GitHub does not recreate the environment (CD-azure.yml).
+        if github and gh("variable", "delete", "AZURE_DEPLOY", "--repo", github) is not None:
+            print("   ✅ Deploying from GitHub is off: the variable AZURE_DEPLOY is gone.")
         if github and gh("api", f"repos/{github}/environments/azure") is not None and yes(
                 "🚀 Also remove the environment azure in GitHub, with its three IDs?"):
             if gh("api", "-X", "DELETE", f"repos/{github}/environments/azure") is None:

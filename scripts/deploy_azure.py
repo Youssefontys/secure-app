@@ -257,12 +257,15 @@ def setup_github(github, client_id):
     ids = dict(zip(("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID"), [client_id, *account]))
     for name, value in ids.items():
         done = done and bool(value) and gh("secret", "set", name, "--env", "azure", "--repo", github, stdin=value) is not None
+    # Only with this variable does "5 · Deploy" run at all (CD-azure.yml); undo removes it.
+    done = done and gh("variable", "set", "AZURE_DEPLOY", "--body", "on", "--repo", github) is not None
     if done:
         print("   ✅ Set: the next merge to main waits for your approval in the Actions tab (\"5 · Deploy\"), then goes to Azure")
     else:
         print("   ⚠️  Not everything worked; the app on Azure is fine. Set it by hand in Settings, Environments, azure:\n"
               "      only the branch main, yourself as required reviewer, and the secrets AZURE_CLIENT_ID\n"
-              "      (terraform -chdir=terraform output -raw deploy_client_id), AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID.")
+              "      (terraform -chdir=terraform output -raw deploy_client_id), AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID;\n"
+              "      and in Settings, Variables, the repository variable AZURE_DEPLOY with the value on.")
 
 
 # Everything for Azure at once: the state storage if it is not there yet, the image GitHub built, and Terraform.

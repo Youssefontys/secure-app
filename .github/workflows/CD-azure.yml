@@ -17,11 +17,13 @@ permissions: {}
 jobs:
   # Only a new image is worth an approval: did app/ change against the previous main? By hand it always deploys.
   changed:
-    # Not after a pull request (a fork can name its branch main too), and not after a failed Image.
+    # Only once deploy_azure.py set up deploying from GitHub (the variable AZURE_DEPLOY; undo removes it): otherwise the
+    # job below would make GitHub recreate the environment azure and show an empty deployment. Not after a pull request
+    # (a fork can name its branch main too), and not after a failed Image.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      vars.AZURE_DEPLOY == 'on' && (github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+       github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
     permissions:
       contents: read

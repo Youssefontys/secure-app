@@ -28,6 +28,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+    # PostgreSQL stays on the major version of Azure (postgres_version in terraform/variables.tf): on 7-12-2026 North
+    # Europe offered 11 to 18. Remove this once Azure offers the next one, and raise both together.
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: terraform
     directory: /terraform
     schedule:
