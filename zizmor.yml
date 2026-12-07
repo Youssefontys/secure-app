@@ -2,5 +2,5 @@
 rules:
   dependabot-cooldown:
     config:
-      # zizmor asks for 7 days; dependabot.yml waits 3 on purpose (7 for a major version, 3 for a minor, 1 for a patch).
+      # zizmor asks for 7 days; dependabot.yml waits 3 on purpose (for pip 7 for a major version and 1 for a patch).
       days: 3
