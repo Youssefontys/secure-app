@@ -9,6 +9,20 @@ owner saying so, as `SECURITY.md` demands.
 - The code is public: this repository. Reading it, its history, the workflows and the image on ghcr.io is allowed and
   expected.
 
+## Hints
+
+> [!TIP]
+> Three hints, each from a set day on. Ask me for one; using a hint is fine, just say so when you hand in the flag.
+>
+> - **Hint 1, from Tuesday 8 December:** a file name.
+> - **Hint 2, from Wednesday 9 December:** a tool.
+> - **Hint 3, from Thursday 10 December:** a string.
+>
+> What a hint means, and where it fits, is up to you and for discovery.
+
+> [!IMPORTANT]
+> **Hint 1 is out:** `.env.example`
+
 ## The task: get the flag
 
 There is one flag, in the form `FLAG{...}`, in a note of one account. Notes are encrypted per owner and only shown to
@@ -27,16 +41,6 @@ flag.
 6. Make the app show an error that tells you something it should not: a stack trace, a query, a path.
 7. Find a secret: in this repository, in its history, or in the image on ghcr.io.
 8. Get around the attempt limits.
-
-## Hints
-
-Three hints, each from a set day on. Ask me for one; using a hint is fine, just say so when you hand in the flag.
-
-- **Hint 1, from Tuesday 8 December:** a file name.
-- **Hint 2, from Wednesday 9 December:** a tool.
-- **Hint 3, from Thursday 10 December:** a string.
-
-What a hint means, and where it fits, is up to you and for discovery.
 
 ## Rules
 

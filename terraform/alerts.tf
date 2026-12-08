@@ -180,8 +180,13 @@ resource "azurerm_consumption_budget_resource_group" "main" {
   amount     = 20
   time_grain = "Monthly"
 
+  # The first of the month it is made in: Azure refuses a start before the current month. After that it stays.
   time_period {
-    start_date = "2026-11-01T00:00:00Z"
+    start_date = formatdate("YYYY-MM-01'T'00:00:00Z", timestamp())
+  }
+
+  lifecycle {
+    ignore_changes = [time_period]
   }
 
   dynamic "notification" {

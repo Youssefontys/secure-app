@@ -5,7 +5,7 @@ import shutil
 import subprocess
 
 import deployment
-from deployment import ENV, REPO, SECRETS, check_tools, hackmode, stop
+from deployment import ENV, REPO, SECRETS, check_tools, hackmode, heading, info, ok, stop
 
 
 def read_env():
@@ -47,9 +47,9 @@ def set_env(name, value):
 
 def run():
     check_tools("local")
+    heading("🔐 Secrets in .env")
     added = ensure_env()
-    print(f"\n🔑 New secrets in .env: {', '.join(added)} (each 256 random bits, never shown)" if added
-          else "\n🔐 .env: all secrets are already there")
+    ok(f"New: {', '.join(added)} (each 256 random bits, never shown)" if added else "All there already")
     # Without a terminal, what is in .env stays; compose.yaml sets HTTPS_ONLY to 0 locally (HTTP).
     if deployment.INTERACTIVE:
         settings = hackmode()
@@ -57,9 +57,13 @@ def run():
         if deployment.INTERACTIVE:
             for name, value in settings.items():
                 set_env(name, value)
-    print("\n🐳 Building and starting the containers... ☕ the first time this takes a while.\n")
+    heading("🐳 Containers: building and starting; the first time this takes a while")
+    print()
     if subprocess.run([shutil.which("docker"), "compose", "up", "-d", "--build", "--wait"], cwd=REPO).returncode != 0:
         stop("docker compose up did not work; the message from Docker is above.\n"
-             "   💡 Is Docker running (on Windows: Docker Desktop)? Start it and try again.")
-    print("\n🎉 Done! The app runs on http://127.0.0.1:5000")
-    print("💡 Stop it with: docker compose down; everything gone, the data too: python scripts/deployment.py undo\n")
+             "Is Docker running (on Windows: Docker Desktop)? Start it and try again.")
+    ok("Running")
+    heading("🎉 Done! The app runs on http://127.0.0.1:5000")
+    info("Stop it: docker compose down\n"
+         "Everything gone, the data too: python scripts/deployment.py undo")
+    print()

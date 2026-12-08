@@ -20,47 +20,51 @@ Every feature that is added has an entry in the BoK (Body of Knowledge, a separa
 
 ### Prerequisites
 
-- **Locally:** Docker with Compose v2 (on Windows: Docker Desktop, started) and Python 3. On Linux or macOS the command is often `python3`.
-- **On Azure, in addition:**
-  - an Azure subscription, and the Azure CLI signed in: `az login`. If it says AADSTS50076, the tenant wants MFA: `az login --tenant <ID>`;
-  - Terraform 1.11 or newer, and Git;
-  - the image of your last commit, built and signed on `main` by the GitHub Action "1 · Image": merge a pull request first;
-  - optional: the GitHub CLI, signed in (`gh auth login`), to check the signature of the image and to deploy from GitHub after your approval;
-  - optional: an own domain, for a subdomain such as `notes.example.tech`.
+> [!IMPORTANT]
+> - **Locally:** Docker with Compose v2 (on Windows: Docker Desktop, started) and Python 3. On Linux or macOS the command is often `python3`.
+> - **On Azure, in addition:**
+>   - an Azure subscription, and the Azure CLI signed in: `az login`. If it says AADSTS50076, the tenant wants MFA: `az login --tenant <ID>`;
+>   - Terraform 1.11 or newer, and Git;
+>   - the image of your last commit, built and signed on `main` by the GitHub Action "1 · Image": merge a pull request first;
+>   - optional: the GitHub CLI, signed in (`gh auth login`), to check the signature of the image and to deploy from GitHub after your approval;
+>   - optional: an own domain, for a subdomain such as `notes.example.tech`.
 
 ### Locally
 
-```bash
-python scripts/deployment.py local
-```
-
-The script creates the four secrets in `.env` if they are missing (readable only for you; see `.env.example`), asks whether to turn on hackmode for the hacking week, and starts the stack. The app is on http://127.0.0.1:5000, its security events in `docker compose logs app`. After a change to `db/schema.sql`, remove the database volume first with `docker compose down -v`.
-
-With the stack running, the security test empties the local accounts and checks every mitigation:
-
-```bash
-python -u tests/securitytest.py --wipe
-```
+> [!NOTE]
+> ```bash
+> python scripts/deployment.py local
+> ```
+>
+> The script creates the four secrets in `.env` if they are missing (readable only for you; see `.env.example`), asks whether to turn on hackmode for the hacking week, and starts the stack. The app is on http://127.0.0.1:5000, its security events in `docker compose logs app`. After a change to `db/schema.sql`, remove the database volume first with `docker compose down -v`.
+>
+> With the stack running, the security test empties the local accounts and checks every mitigation:
+>
+> ```bash
+> python -u tests/securitytest.py --wipe
+> ```
 
 ### On Azure
 
-```bash
-python scripts/deployment.py azure
-```
-
-The first time, the script sets up storage for the Terraform state. Every time, it checks that the image is on ghcr.io and signed, asks for hackmode, the address for the alert mails, the Blue Teamers, an own domain and deploying from GitHub, and then runs Terraform, which only starts when you type `yes`. Afterwards it checks on Azure that HTTP goes to HTTPS, the headers and the session cookie.
-
-With an own domain, the script makes a DNS zone on Azure once and shows four name servers: set those at your registrar, once, while Terraform runs. After that every deployment sets the records itself and binds the domain with a certificate that Azure renews. The zone costs about 0.50 euro a month.
-
-Updating: merge a pull request to `main` and approve the deployment in the Actions tab ("5 · Deploy").
+> [!TIP]
+> ```bash
+> python scripts/deployment.py azure
+> ```
+>
+> The first time, the script sets up storage for the Terraform state. Every time, it checks that the image is on ghcr.io and signed, asks for hackmode, the address for the alert mails, the Blue Teamers, an own domain and deploying from GitHub, and then runs Terraform, which only starts when you type `yes`. Afterwards it checks on Azure that HTTP goes to HTTPS, the headers and the session cookie.
+>
+> With an own domain, the script makes a DNS zone on Azure once and shows four name servers, and waits until you have set those at your registrar, once. After that every deployment sets the records itself and binds the domain with a certificate that Azure renews. The zone costs about 0.50 euro a month.
+>
+> Updating: merge a pull request to `main` and approve the deployment in the Actions tab ("5 · Deploy").
 
 ### Remove it all
 
-```bash
-python scripts/deployment.py undo
-```
-
-Asks per step, with no as the default: everything on Azure (the DNS zone of an own domain only if you say so), the environment in GitHub, and locally the containers, the database, the built image and `.env`.
+> [!WARNING]
+> ```bash
+> python scripts/deployment.py undo
+> ```
+>
+> Asks per step, with no as the default: everything on Azure (the DNS zone of an own domain only if you say so), the environment in GitHub, and locally the containers, the database, the built image and `.env`.
 
 ## Security features
 
