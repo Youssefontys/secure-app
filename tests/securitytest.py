@@ -225,16 +225,19 @@ if __name__ == "__main__":
     # Always in the order of TESTS: logging searches the log of the tests before it, and stops the database last.
     chosen = [t for t in TESTS if t in chosen] or list(TESTS)
     full = chosen == list(TESTS)
-    print(f"\n== 0. SECURITY TEST (securitytest.py) ==\nEmptying the tables users and auth_throttle, then: "
-          + ", ".join(f"{i}. {t}test.py" for i, t in enumerate(chosen, 1)))
+    # One blank line before a section, two before a test file and before the result: the files stand apart.
+    print("\n== 0. SECURITY TEST (securitytest.py) ==\nEmpties the tables users and auth_throttle, then runs:"
+          + "".join(f"\n   {i}. {t}test.py" for i, t in enumerate(chosen, 1)))
     sql("DELETE FROM auth_throttle; DELETE FROM users;")
     for i, name in enumerate(chosen, 1):
         number[:] = [i, 0]
-        print(f"\n== {number[0]}. TESTS FOR {TOPICS[name]} ({name}test.py) ==")
+        print(f"\n\n== {number[0]}. TESTS FOR {TOPICS[name]} ({name}test.py) ==")
         began = time.monotonic()
         importlib.import_module(f"{name}test").run()
-        print(f"     ({time.monotonic() - began:.0f} s)")
+        print(f"\n   {name}test.py took {time.monotonic() - began:.0f} s")
     sql("DELETE FROM auth_throttle; DELETE FROM users;")
     fails = [n for n, ok in results if not ok]
-    print(f"\nALL GOOD: {len(results)} checks" if not fails else f"\n{len(fails)} of {len(results)} FAILED: {fails}")
+    print("\n\n== RESULT ==")
+    print(f"ALL GOOD: {len(results)} checks" if not fails
+          else f"{len(fails)} of {len(results)} FAILED:" + "".join(f"\n   {n.strip()}" for n in fails))
     sys.exit(1 if fails else 0)
