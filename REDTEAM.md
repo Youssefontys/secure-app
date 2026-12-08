@@ -22,6 +22,8 @@ owner saying so, as `SECURITY.md` demands.
 
 > [!IMPORTANT]
 > **Hint 1 is out:** `.env.example`
+>
+> **Hint 2 is out:** use `CeWL`!
 
 ## The task: get the flag
 

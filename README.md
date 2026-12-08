@@ -14,8 +14,6 @@ A small notes application that starts as a **deliberately insecure baseline** an
 
 The baseline only does what is needed to be functional: register, log in, log out, a profile with changing the password and deleting the account, and creating, editing and deleting notes. Everything else was open on purpose: plain-text passwords, unlimited login attempts, no CSRF protection, no ownership check on notes, the app logging in as the owner of the database, and the development server of Flask as root.
 
-Every feature that is added has an entry in the BoK (Body of Knowledge, a separate document in Dutch): the use case, the misuse case it answers and the mitigation, written at the moment it is built. The app, the code, the scripts and the tests are in English.
-
 ## Run it
 
 ### Prerequisites
@@ -26,8 +24,8 @@ Every feature that is added has an entry in the BoK (Body of Knowledge, a separa
 >   - an Azure subscription, and the Azure CLI signed in: `az login`. If it says AADSTS50076, the tenant wants MFA: `az login --tenant <ID>`;
 >   - Terraform 1.11 or newer, and Git;
 >   - the image of your last commit, built and signed on `main` by the GitHub Action "1 · Image": merge a pull request first;
->   - optional: the GitHub CLI, signed in (`gh auth login`), to check the signature of the image and to deploy from GitHub after your approval;
->   - optional: an own domain, for a subdomain such as `notes.example.tech`.
+>   - optional (needs fork): the GitHub CLI, signed in (`gh auth login`), to check the signature of the image and to deploy from GitHub after approval;
+>   - optional (needs fork): an own domain, for a subdomain such as `notes.example.tech`.
 
 ### Locally
 
