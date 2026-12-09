@@ -25,7 +25,7 @@ owner saying so, as `SECURITY.md` demands.
 >
 > **Hint 2 is out:** use `CeWL`!
 >
-> **Hint 3 is out:** `<HINT 3>`
+> **Hint 3 is out:** `6MM7CYYZ6JD5YWF7O6Q7HEYSSIEOICKC`
 
 ## The task: get the flag
 
