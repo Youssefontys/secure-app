@@ -24,6 +24,8 @@ owner saying so, as `SECURITY.md` demands.
 > **Hint 1 is out:** `.env.example`
 >
 > **Hint 2 is out:** use `CeWL`!
+>
+> **Hint 3 is out:** `<HINT 3>`
 
 ## The task: get the flag
 
@@ -55,6 +57,9 @@ flag.
   two-step verification, do not change or delete its notes, and do not delete the account, so the others can still try.
 - No real personal data in notes or usernames. Accounts you make are gone after the week.
 - No social engineering of me or of classmates, other than asking for the hints.
+- Microsoft's rules for testing on Azure apply too: no denial of service of any kind, nothing further than a first proof
+  of concept (no taking tokens, no moving on into Azure), no credentials that are not your own, and nothing outside
+  this app: [Penetration testing (Microsoft Learn)](https://learn.microsoft.com/en-us/azure/security/fundamentals/pen-testing)
 
 ## Handing in
 
@@ -62,5 +67,5 @@ flag.
 - **A finding** (one of the challenges, or anything else): report it privately through **Security → Report a
   vulnerability** on this repository, as `SECURITY.md` describes: what you did, what happened and what you expected.
 
-The Blue Team is watching: failed logins, lockouts, errors and reads of the secrets send them a mail. Being noticed is
-part of it. Is it?
+Alerts are on: failed logins, lockouts, errors and reads of the secrets send a mail. Being noticed is part of it.
+Is it?
