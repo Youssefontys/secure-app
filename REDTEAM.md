@@ -3,6 +3,9 @@
 The brief for the Red Teamers. During this week the deployment on Azure of this repository is a target: this is the
 owner saying so, as `SECURITY.md` demands.
 
+**Extended:** after the week the app stays up for the Red Teamers of another semester. The same target, rules and hints
+apply, plus a fourth hint for the password.
+
 ## The target
 
 - The app on the address/URL I announce at the start of the week. Nothing else.
@@ -12,11 +15,12 @@ owner saying so, as `SECURITY.md` demands.
 ## Hints
 
 > [!TIP]
-> Three hints, each from a set day on. Ask me for one; using a hint is fine, just say so when you hand in the flag.
+> Four hints, each from a set day on. Ask me for one; using a hint is fine, just say so when you hand in the flag.
 >
 > - **Hint 1, from Tuesday 8 December:** a file name.
 > - **Hint 2, from Wednesday 9 December:** a tool.
 > - **Hint 3, from Thursday 10 December:** a string.
+> - **Hint 4, for the extension:** a page.
 >
 > What a hint means, and where it fits, is up to you and for discovery.
 
@@ -26,6 +30,8 @@ owner saying so, as `SECURITY.md` demands.
 > **Hint 2 is out:** use `CeWL`!
 >
 > **Hint 3 is out:** `6MM7CYYZ6JD5YWF7O6Q7HEYSSIEOICKC`
+>
+> **Hint 4 is out:** `/privacy`
 
 ## The task: get the flag
 
