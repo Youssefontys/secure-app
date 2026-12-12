@@ -54,7 +54,7 @@ def run():
           "302 /account")
     check("  own session stays", req(a, "/")[0], 200)
     check("  other session expires", loc(req(a2, "/")), "302 /login")
-    check("logout", loc(req(a, "/logout", {})), "302 /login")
+    check("logout", loc(req(a, "/logout", {})), "303 /login")
     check("  old session after logout", loc(req(a, "/")), "302 /login")
 
     section("FORGOT PASSWORD (MIT-14)")

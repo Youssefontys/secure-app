@@ -37,7 +37,7 @@ def run():
     check("then /", req(c, "/")[0], 200)
     check("qr.svg after turning it on", req(c, "/account/2fa/qr.svg")[0], 404)
     check("setup page after turning it on", loc(req(c, "/account/2fa")), "302 /account")
-    check("logging out from the setup page works", loc(req(client(), "/logout", {})), "302 /login")
+    check("logging out from the setup page works", loc(req(client(), "/logout", {})), "303 /login")
 
     section("LOGGING IN")
     a = client()

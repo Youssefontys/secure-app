@@ -328,11 +328,10 @@ def logout():
         query("UPDATE users SET session_version = session_version + 1 WHERE id = %s", (g.user.id,))
         events.event("logout")
     session.clear()
-    response = redirect(url_for("auth.login"))
-    # The browser also empties its cache and storage of this site (OWASP). Not "cookies": that would clear all of
-    # azurecontainerapps.io; session.clear() already removed ours.
-    response.headers["Clear-Site-Data"] = '"cache", "storage"'
-    return response
+    # 303: after a POST the browser goes on with a GET. No Clear-Site-Data: the browser holds the redirect until the
+    # clearing is done, which can take long, and a click meanwhile drops the response with the deleted cookie (seen on
+    # 8-12-2026). Every page is no-store already (MIT-28) and the app keeps nothing in the browser's storage.
+    return redirect(url_for("auth.login"), code=303)
 
 
 # Checks the TOTP code from the form: None if it is right, otherwise a CodeError.
