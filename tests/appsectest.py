@@ -187,8 +187,8 @@ def run():
     check("  the signature removed, or only the data left: back to the login", (with_cookie(good.rsplit(".", 1)[0]), with_cookie(good.split(".")[0])),
           ("302 /login", "302 /login"))
     r = req(ch, "/logout", {})
-    check("logging out: the browser also empties its cache and storage of this site, not all cookies",
-          (loc(r), r[2].get("Clear-Site-Data")), ("302 /login", '"cache", "storage"'))
+    check("logging out: 303 to the login, without Clear-Site-Data, which can stall the redirect",
+          (loc(r), r[2].get("Clear-Site-Data")), ("303 /login", None))
 
     section("DATABASE ROLE (MIT-27)")
     probe = json.loads(in_app(ROLE_PROBE).stdout)
