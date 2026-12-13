@@ -63,3 +63,10 @@ def run():
           any(l.rstrip().endswith("| FALSE LINE'") for l in lines)), (1, True, False))
     # More requests than the pools of both workers hold (2 x 4): none may get a connection to the stopped database.
     check("  database back: the next requests work again", [req(cz, "/")[0] for _ in range(10)], [200] * 10)
+
+    # A process with a pool that ends, like a worker at a deploy: the pool must close before Python shuts down. Without
+    # that its __del__ ran during the shutdown and printed "cannot join thread at interpreter shutdown" (10-12-2026).
+    ended = in_app("import db; print(db.query('SELECT 1 AS one', one=True).one)")
+    check("  a process with a pool ends without a traceback of the pool",
+          (ended.returncode, ended.stdout.strip(), "Traceback" in ended.stderr, "cannot join thread" in ended.stderr),
+          (0, "1", False, False))
