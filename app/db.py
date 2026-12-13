@@ -1,5 +1,6 @@
 # The database connection: a small pool, instead of a fresh TLS handshake on every request.
 
+import atexit
 import os
 
 from psycopg.rows import namedtuple_row
@@ -22,6 +23,9 @@ def _get_pool():
             DATABASE_URL, min_size=1, max_size=4, check=ConnectionPool.check_connection,
             kwargs={"autocommit": True, "row_factory": namedtuple_row, "options": f"-c TimeZone={TIMEZONE}"},
         )
+        # Closed when the worker exits, while Python still runs. Otherwise its __del__ closes it during the shutdown of
+        # the interpreter, joining its threads fails there, and every deploy left two tracebacks (seen on 10-12-2026).
+        atexit.register(_pool.close)
     return _pool
 
 

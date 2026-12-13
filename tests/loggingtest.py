@@ -63,3 +63,12 @@ def run():
           any(l.rstrip().endswith("| FALSE LINE'") for l in lines)), (1, True, False))
     # More requests than the pools of both workers hold (2 x 4): none may get a connection to the stopped database.
     check("  database back: the next requests work again", [req(cz, "/")[0] for _ in range(10)], [200] * 10)
+
+    # Both workers have a pool now. A stop like a deploy (SIGTERM) must close them without a traceback in the log.
+    stop_mark = str(int(time.time()))
+    compose("restart", "app")
+    compose("up", "-d", "--wait", "app")
+    stopped = logs(stop_mark)
+    check("  stopping the app: the workers exit without a traceback of the pool",
+          ("Worker exiting" in stopped, "Traceback" in stopped, "cannot join thread" in stopped), (True, False, False))
+    check("  and after the restart the app works", req(cz, "/")[0], 200)
