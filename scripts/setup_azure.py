@@ -32,15 +32,16 @@ IGNORABLE = ("RoleAssignmentExists", "already exists")
 
 
 # Ctrl+C: a message instead of a traceback. What az already made stays; deploy_azure.py then starts this again.
-sys.excepthook = lambda kind, value, tb: (print("\n🛑 Stopped with Ctrl+C.\n") if kind is KeyboardInterrupt
-                                         else sys.__excepthook__(kind, value, tb))
+sys.excepthook = lambda kind, value, tb: (
+    print("\n🛑 Stopped with Ctrl+C.\n") if kind is KeyboardInterrupt else sys.__excepthook__(kind, value, tb)
+)
 
 
 # Like az, but tries again while Azure is still busy; "already exists" counts as success. The spinner says so.
 def az_retry(*args, tries=10, delay=10, spinner=None):
     base = spinner.text if spinner else ""
     for attempt in range(1, tries + 1):
-        result = subprocess.run([shutil.which("az") or "az", *args], capture_output=True, text=True)
+        result = subprocess.run([shutil.which("az") or "az", *args], capture_output=True, text=True, check=False)
         err = result.stderr.strip()
         if result.returncode == 0 or any(x in err for x in IGNORABLE):
             if spinner:
@@ -56,8 +57,20 @@ def az_retry(*args, tries=10, delay=10, spinner=None):
 
 def assign(role, assignee, scope):
     with Spinner(f"Role: {role}") as spinner:
-        az_retry("role", "assignment", "create", "--role", role, "--assignee", assignee, "--scope", scope, "-o", "none",
-                 spinner=spinner)
+        az_retry(
+            "role",
+            "assignment",
+            "create",
+            "--role",
+            role,
+            "--assignee",
+            assignee,
+            "--scope",
+            scope,
+            "-o",
+            "none",
+            spinner=spinner,
+        )
 
 
 # The deployment itself.
@@ -71,10 +84,12 @@ if not deployment.INTERACTIVE:
 heading("☁️  Azure")
 name = az("account", "show", "--query", "name", "-o", "tsv", ignore_error=True)
 if not name:
-    stop("First sign in to Azure: az login\n"
-         "Does it say \"Authentication failed against tenant <ID>\" with AADSTS50076? Then that tenant wants MFA:\n"
-         "   az login --tenant <ID>\n"
-         "Then run this script again.")
+    stop(
+        "First sign in to Azure: az login\n"
+        'Does it say "Authentication failed against tenant <ID>" with AADSTS50076? Then that tenant wants MFA:\n'
+        "   az login --tenant <ID>\n"
+        "Then run this script again."
+    )
 ok(f"Signed in, subscription: {name}")
 if yes("Another subscription?"):
     az("account", "set", "--subscription", ask("Subscription ID", "", GUID))
@@ -110,21 +125,61 @@ with Spinner(f"Resource group: {rg}"):
 
 # A. The identity of the storage, and wait until Azure knows it.
 with Spinner(f"Identity for the storage: {mi_name}") as spinner:
-    az_retry("identity", "create", "--name", mi_name, "--resource-group", rg, "--location", location, "-o", "none",
-             spinner=spinner)
+    az_retry(
+        "identity",
+        "create",
+        "--name",
+        mi_name,
+        "--resource-group",
+        rg,
+        "--location",
+        location,
+        "-o",
+        "none",
+        spinner=spinner,
+    )
     spinner.text = f"Identity for the storage: {mi_name} (waiting until Azure knows it everywhere)"
     for _ in range(12):
-        mi_principal_id = az("identity", "show", "--name", mi_name, "--resource-group", rg,
-                             "--query", "principalId", "-o", "tsv", ignore_error=True)
+        mi_principal_id = az(
+            "identity",
+            "show",
+            "--name",
+            mi_name,
+            "--resource-group",
+            rg,
+            "--query",
+            "principalId",
+            "-o",
+            "tsv",
+            ignore_error=True,
+        )
         if mi_principal_id:
             break
         time.sleep(5)
-uami_id = f"/subscriptions/{sub_id}/resourceGroups/{rg}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{mi_name}"
+uami_id = (
+    f"/subscriptions/{sub_id}/resourceGroups/{rg}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{mi_name}"
+)
 
 # B. Key Vault with separated roles: you manage the key, the identity may only use it.
 with Spinner(f"Key Vault: {kv_name}"):
-    az("keyvault", "create", "--name", kv_name, "--resource-group", rg, "--location", location,
-       "--enable-rbac-authorization", "true", "--enable-purge-protection", "true", "--retention-days", "90", "-o", "none")
+    az(
+        "keyvault",
+        "create",
+        "--name",
+        kv_name,
+        "--resource-group",
+        rg,
+        "--location",
+        location,
+        "--enable-rbac-authorization",
+        "true",
+        "--enable-purge-protection",
+        "true",
+        "--retention-days",
+        "90",
+        "-o",
+        "none",
+    )
 kv_scope = f"/subscriptions/{sub_id}/resourceGroups/{rg}/providers/Microsoft.KeyVault/vaults/{kv_name}"
 assign("Key Vault Crypto Officer", me, kv_scope)
 assign("Key Vault Crypto Service Encryption User", mi_principal_id, kv_scope)
@@ -132,24 +187,90 @@ assign("Key Vault Crypto Service Encryption User", mi_principal_id, kv_scope)
 # C. The own key (RSA 4096).
 with Spinner(f"Own key (RSA 4096): {key_name}") as spinner:
     time.sleep(15)
-    az_retry("keyvault", "key", "create", "--vault-name", kv_name, "--name", key_name, "--kty", "RSA", "--size", "4096",
-             "-o", "none", spinner=spinner)
+    az_retry(
+        "keyvault",
+        "key",
+        "create",
+        "--vault-name",
+        kv_name,
+        "--name",
+        key_name,
+        "--kty",
+        "RSA",
+        "--size",
+        "4096",
+        "-o",
+        "none",
+        spinner=spinner,
+    )
 
 # D. The storage, encrypted with that key, only over HTTPS, not public, and without account keys (Entra only).
 with Spinner(f"Storage: {sa_name}, encrypted with that key, only over HTTPS and without account keys") as spinner:
     kv_uri = az("keyvault", "show", "--name", kv_name, "--query", "properties.vaultUri", "-o", "tsv")
-    az_retry("storage", "account", "create", "--name", sa_name, "--resource-group", rg, "--location", location,
-             "--sku", "Standard_LRS", "--kind", "StorageV2", "--allow-blob-public-access", "false",
-             "--min-tls-version", "TLS1_2", "--https-only", "true", "--allow-shared-key-access", "false",
-             "--identity-type", "UserAssigned", "--user-identity-id", uami_id,
-             "--encryption-key-source", "Microsoft.Keyvault", "--encryption-key-vault", kv_uri,
-             "--encryption-key-name", key_name, "--encryption-services", "blob",
-             "--key-vault-user-identity-id", uami_id, "-o", "none", spinner=spinner)
+    az_retry(
+        "storage",
+        "account",
+        "create",
+        "--name",
+        sa_name,
+        "--resource-group",
+        rg,
+        "--location",
+        location,
+        "--sku",
+        "Standard_LRS",
+        "--kind",
+        "StorageV2",
+        "--allow-blob-public-access",
+        "false",
+        "--min-tls-version",
+        "TLS1_2",
+        "--https-only",
+        "true",
+        "--allow-shared-key-access",
+        "false",
+        "--identity-type",
+        "UserAssigned",
+        "--user-identity-id",
+        uami_id,
+        "--encryption-key-source",
+        "Microsoft.Keyvault",
+        "--encryption-key-vault",
+        kv_uri,
+        "--encryption-key-name",
+        key_name,
+        "--encryption-services",
+        "blob",
+        "--key-vault-user-identity-id",
+        uami_id,
+        "-o",
+        "none",
+        spinner=spinner,
+    )
 with Spinner("Keeping previous versions, and 7 days to restore after deleting") as spinner:
-    az_retry("storage", "account", "blob-service-properties", "update", "--account-name", sa_name, "--resource-group", rg,
-             "--enable-versioning", "true", "--enable-delete-retention", "true", "--delete-retention-days", "7",
-             "--enable-container-delete-retention", "true", "--container-delete-retention-days", "7", "-o", "none",
-             spinner=spinner)
+    az_retry(
+        "storage",
+        "account",
+        "blob-service-properties",
+        "update",
+        "--account-name",
+        sa_name,
+        "--resource-group",
+        rg,
+        "--enable-versioning",
+        "true",
+        "--enable-delete-retention",
+        "true",
+        "--delete-retention-days",
+        "7",
+        "--enable-container-delete-retention",
+        "true",
+        "--container-delete-retention-days",
+        "7",
+        "-o",
+        "none",
+        spinner=spinner,
+    )
 sa_scope = f"/subscriptions/{sub_id}/resourceGroups/{rg}/providers/Microsoft.Storage/storageAccounts/{sa_name}"
 # What HashiCorp recommends for the backend. The identity gets nothing here: Storage only uses it for the key.
 assign("Storage Blob Data Contributor", me, sa_scope)
@@ -157,14 +278,28 @@ with Spinner(f"Waited {PROPAGATION_WAIT // 60} minutes until Azure knows the key
     spinner.text = f"Waiting {PROPAGATION_WAIT // 60} minutes until Azure knows the key and the rights everywhere"
     time.sleep(PROPAGATION_WAIT)
 with Spinner(f"Container: {container}") as spinner:
-    az_retry("storage", "container", "create", "--name", container, "--account-name", sa_name, "--auth-mode", "login",
-             "-o", "none", spinner=spinner)
+    az_retry(
+        "storage",
+        "container",
+        "create",
+        "--name",
+        container,
+        "--account-name",
+        sa_name,
+        "--auth-mode",
+        "login",
+        "-o",
+        "none",
+        spinner=spinner,
+    )
 
 # E. The backend file for terraform init; one environment, so one state.
 with open(BACKEND_CONF, "w", encoding="utf-8", newline="\n") as f:
-    f.write(f'resource_group_name  = "{rg}"\nstorage_account_name = "{sa_name}"\ncontainer_name       = "{container}"\n'
-            f'key                  = "terraform.tfstate"\nuse_azuread_auth     = true\n\n'
-            f'subscription_id      = "{sub_id}"\ntenant_id            = "{tenant_id}"\n')
+    f.write(
+        f'resource_group_name  = "{rg}"\nstorage_account_name = "{sa_name}"\ncontainer_name       = "{container}"\n'
+        f'key                  = "terraform.tfstate"\nuse_azuread_auth     = true\n\n'
+        f'subscription_id      = "{sub_id}"\ntenant_id            = "{tenant_id}"\n'
+    )
 ok(f"backend.conf written: {BACKEND_CONF}")
 
 heading("🎉 Done! The door for Terraform is open.")

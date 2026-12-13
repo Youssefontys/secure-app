@@ -3,9 +3,8 @@
 import hmac
 import secrets
 
-from flask import render_template, request, session
-
 import events
+from flask import render_template, request, session
 
 # What the visitor sees if the token is missing or wrong.
 REFUSED = "This form did not come from this site, or the page was too old. Reload the page and try again."
@@ -28,7 +27,9 @@ def check():
         # neither, it is not a browser cross-site, and the token decides.
         site = request.headers.get("Sec-Fetch-Site")
         origin = request.headers.get("Origin")
-        cross_site = site == "cross-site" or (site is None and origin is not None and origin != request.url_root.rstrip("/"))
+        cross_site = site == "cross-site" or (
+            site is None and origin is not None and origin != request.url_root.rstrip("/")
+        )
         if cross_site or not hmac.compare_digest(request.form.get("csrf_token", "").encode(), expected.encode()):
             events.event("csrf_refused", endpoint=request.endpoint)
             return render_template("error.html", code=400, message=REFUSED), 400

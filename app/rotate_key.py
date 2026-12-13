@@ -6,9 +6,8 @@
 import os
 import sys
 
-import psycopg
-
 import encryption
+import psycopg
 
 # What is encrypted: table, column and the context the app uses where it writes it.
 COLUMNS = (("users", "totp_secret", "totp_secret"), ("notes", "title", "note_title"), ("notes", "body", "note_body"))
@@ -29,9 +28,13 @@ def main():
                     unreadable += 1
                     continue
                 # Only if the value is still the one we read: a note that changed in the meantime is already current.
-                changed = conn.execute(f"UPDATE {table} SET {column} = %s WHERE id = %s AND {column} = %s", (fresh, row_id, stored)).rowcount
+                changed = conn.execute(
+                    f"UPDATE {table} SET {column} = %s WHERE id = %s AND {column} = %s", (fresh, row_id, stored)
+                ).rowcount
                 done, lost_race = done + changed, lost_race + (1 - changed)
-    print(f"rotated to {encryption.KEY_VERSION}: {done}; already current: {current}; changed in the meantime: {lost_race}; not readable: {unreadable}")
+    print(
+        f"rotated to {encryption.KEY_VERSION}: {done}; already current: {current}; changed in the meantime: {lost_race}; not readable: {unreadable}"
+    )
     return 1 if unreadable else 0
 
 

@@ -11,15 +11,28 @@ from flask import g, has_request_context, request
 # Per kind the level and the category: INFO is normal use, WARNING refused or failed, ERROR needs attention at once.
 # A kind that is not here is WARNING and "other"; the test of the log catches that.
 KINDS = {
-    "login_ok": ("INFO", "authentication"), "login_failed": ("WARNING", "authentication"), "totp_failed": ("WARNING", "authentication"),
-    "recovery_used": ("INFO", "authentication"), "recovery_failed": ("WARNING", "authentication"), "forgot_failed": ("WARNING", "authentication"),
-    "reauth_failed": ("WARNING", "authentication"), "lockout_started": ("ERROR", "authentication"),
-    "account_created": ("INFO", "account"), "register_taken": ("WARNING", "account"), "account_deleted": ("INFO", "account"),
-    "password_changed": ("INFO", "account"), "password_reset": ("INFO", "account"), "twofa_enabled": ("INFO", "account"),
-    "twofa_reset": ("INFO", "account"), "recovery_code_new": ("INFO", "account"),
-    "logout": ("INFO", "session"), "session_rejected": ("WARNING", "session"),
-    "csrf_refused": ("WARNING", "request"), "note_limit": ("WARNING", "request"),
-    "authz_fail": ("WARNING", "request"), "input_malformed": ("WARNING", "request"),
+    "login_ok": ("INFO", "authentication"),
+    "login_failed": ("WARNING", "authentication"),
+    "totp_failed": ("WARNING", "authentication"),
+    "recovery_used": ("INFO", "authentication"),
+    "recovery_failed": ("WARNING", "authentication"),
+    "forgot_failed": ("WARNING", "authentication"),
+    "reauth_failed": ("WARNING", "authentication"),
+    "lockout_started": ("ERROR", "authentication"),
+    "account_created": ("INFO", "account"),
+    "register_taken": ("WARNING", "account"),
+    "account_deleted": ("INFO", "account"),
+    "password_changed": ("INFO", "account"),
+    "password_reset": ("INFO", "account"),
+    "twofa_enabled": ("INFO", "account"),
+    "twofa_reset": ("INFO", "account"),
+    "recovery_code_new": ("INFO", "account"),
+    "logout": ("INFO", "session"),
+    "session_rejected": ("WARNING", "session"),
+    "csrf_refused": ("WARNING", "request"),
+    "note_limit": ("WARNING", "request"),
+    "authz_fail": ("WARNING", "request"),
+    "input_malformed": ("WARNING", "request"),
     "note_unreadable": ("ERROR", "integrity"),
 }
 
@@ -35,6 +48,13 @@ def event(name, **fields):
     in_request = has_request_context()
     user = getattr(g, "user", None) if in_request else None
     level, category = KINDS.get(name, ("WARNING", "other"))
-    record = {"time": datetime.now(UTC).isoformat(timespec="seconds"), "level": level, "category": category, "event": name,
-              "ip": request.remote_addr if in_request else None, "user_id": user.id if user else None, **fields}
+    record = {
+        "time": datetime.now(UTC).isoformat(timespec="seconds"),
+        "level": level,
+        "category": category,
+        "event": name,
+        "ip": request.remote_addr if in_request else None,
+        "user_id": user.id if user else None,
+        **fields,
+    }
     _log.log(getattr(logging, level), json.dumps({key: value for key, value in record.items() if value is not None}))

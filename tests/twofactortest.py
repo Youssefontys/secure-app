@@ -2,7 +2,6 @@
 # recovery code (MIT-05 to MIT-09, MIT-12). Runs through securitytest.py.
 from securitytest import *
 
-
 # The test vectors of RFC 6238 appendix B (SHA1, 8 digits) and RFC 4226 appendix D (counter 0 to 9, 6 digits).
 RFC_PROBE = """import base64, totp
 key = base64.b32encode(b"12345678901234567890").decode()
@@ -20,7 +19,11 @@ def run():
     req(c, "/register", {"username": "testacc1", "password": PW})
     r = req(c, "/login", {"username": "testacc1", "password": PW})
     check("login without 2FA", loc(r), "302 /account/2fa")
-    check("  session cookie with SameSite=Lax and HttpOnly", ("SameSite=Lax" in r[2]["Set-Cookie"], "HttpOnly" in r[2]["Set-Cookie"]), (True, True))
+    check(
+        "  session cookie with SameSite=Lax and HttpOnly",
+        ("SameSite=Lax" in r[2]["Set-Cookie"], "HttpOnly" in r[2]["Set-Cookie"]),
+        (True, True),
+    )
     check("/ before the setup", loc(req(c, "/")), "302 /account/2fa")
     check("/account before the setup", loc(req(c, "/account")), "302 /account/2fa")
     check("create a note before the setup", loc(req(c, "/", {"title": "x", "body": "y"})), "302 /account/2fa")
@@ -56,33 +59,69 @@ def run():
     section("WRONG CODES SINCE THE LAST LOGIN")
     _, secw, _ = account("testacc15")
     x = password_step("testacc15")
-    check("someone else: the password, then two wrong codes", [req(x, "/login/2fa", {"code": "000000"})[0] for _ in range(2)], [400, 400])
+    check(
+        "someone else: the password, then two wrong codes",
+        [req(x, "/login/2fa", {"code": "000000"})[0] for _ in range(2)],
+        [400, 400],
+    )
     w = password_step("testacc15")
     check("  not on the code page, to whoever only has the password", msg(req(w, "/login/2fa")[1]), "-")
     check("  an own typo in the next login", req(w, "/login/2fa", {"code": "000000"})[0], 400)
     req(w, "/login/2fa", {"code": fresh(secw, "testacc15")})
-    check("  after the right code: how many, without the own typo", msg(req(w, "/")[1]),
-          "Since your last login, your two-step code was entered incorrectly 2 times.")
+    check(
+        "  after the right code: how many, without the own typo",
+        msg(req(w, "/")[1]),
+        "Since your last login, your two-step code was entered incorrectly 2 times.",
+    )
     check("  database: back to 0", sql("SELECT totp_failures FROM users WHERE username = 'testacc15'"), "0")
     check("  once: the next login has none", msg(req(login("testacc15", secw), "/")[1]), "-")
 
     section("SET UP AGAIN, NEW RECOVERY CODE")
     # The new recovery code on an account of its own: testacc1 then needs fewer codes in a short time.
     ad, secad, _ = account("testacc2")
-    check("new recovery code with a wrong code", req(ad, "/account/2fa/recovery", {"current_password": PW, "code": "000000"})[0], 400)
-    check("  a typo while logged in is not counted for the next login", sql("SELECT totp_failures FROM users WHERE username = 'testacc2'"), "0")
-    check("  with a good code but without the password", req(ad, "/account/2fa/recovery", {"code": fresh(secad, "testacc2")})[0], 400)
+    check(
+        "new recovery code with a wrong code",
+        req(ad, "/account/2fa/recovery", {"current_password": PW, "code": "000000"})[0],
+        400,
+    )
+    check(
+        "  a typo while logged in is not counted for the next login",
+        sql("SELECT totp_failures FROM users WHERE username = 'testacc2'"),
+        "0",
+    )
+    check(
+        "  with a good code but without the password",
+        req(ad, "/account/2fa/recovery", {"code": fresh(secad, "testacc2")})[0],
+        400,
+    )
     r = req(ad, "/account/2fa/recovery", {"current_password": PW, "code": fresh(secad, "testacc2")})
     recovery(r[1])
     rc_before = rc
     check("new recovery code with password and code", f"{r[0]} {r[2].get('Cache-Control')}", "200 no-store")
-    check("  Continue goes back to the profile", re.search(r'id="recovery-done" href="([^"]+)"', r[1]).group(1), "/account")
+    check(
+        "  Continue goes back to the profile",
+        re.search(r'id="recovery-done" href="([^"]+)"', r[1]).group(1),
+        "/account",
+    )
     a3 = login("testacc1", sec)
-    check("set up again with a wrong code", req(a, "/account/2fa/reset", {"current_password": PW, "code": "000000"})[0], 400)
-    check("  with a good code but without the password", (req(a, "/account/2fa/reset", {"code": fresh(sec, "testacc1")})[0],
-          sql("SELECT totp_enabled FROM users WHERE username = 'testacc1'")), (400, "t"))
-    check("set up again with password and code", loc(req(a, "/account/2fa/reset", {"current_password": PW, "code": fresh(sec, "testacc1")})),
-          "302 /account/2fa")
+    check(
+        "set up again with a wrong code",
+        req(a, "/account/2fa/reset", {"current_password": PW, "code": "000000"})[0],
+        400,
+    )
+    check(
+        "  with a good code but without the password",
+        (
+            req(a, "/account/2fa/reset", {"code": fresh(sec, "testacc1")})[0],
+            sql("SELECT totp_enabled FROM users WHERE username = 'testacc1'"),
+        ),
+        (400, "t"),
+    )
+    check(
+        "set up again with password and code",
+        loc(req(a, "/account/2fa/reset", {"current_password": PW, "code": fresh(sec, "testacc1")})),
+        "302 /account/2fa",
+    )
     check("  then /", loc(req(a, "/")), "302 /account/2fa")
     check("  other session expires", loc(req(a3, "/")), "302 /login")
     sec = secret(req(a, "/account/2fa")[1])
@@ -98,4 +137,8 @@ def run():
     check("  message", msg(req(h, "/account/2fa")[1]).startswith("Your recovery code has been used"), True)
     check("  then / without 2FA", loc(req(h, "/")), "302 /account/2fa")
     check("  other session expires", loc(req(a, "/")), "302 /login")
-    check("  database: hash gone, 2FA off", sql("SELECT (recovery_hash IS NULL) || ',' || totp_enabled FROM users WHERE username='testacc1'"), "true,false")
+    check(
+        "  database: hash gone, 2FA off",
+        sql("SELECT (recovery_hash IS NULL) || ',' || totp_enabled FROM users WHERE username='testacc1'"),
+        "true,false",
+    )

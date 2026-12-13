@@ -4,15 +4,15 @@ import os
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from flask import Flask, render_template, request
-from werkzeug.exceptions import HTTPException
-from werkzeug.middleware.proxy_fix import ProxyFix
-
 import account
 import auth
 import csrf
 import notes
 import passwords
+from flask import Flask, render_template, request
+from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
+
 from db import TIMEZONE
 
 
@@ -52,8 +52,12 @@ app.before_request(csrf.check)
 for blueprint in (auth.bp, account.bp, notes.bp):
     app.register_blueprint(blueprint)
 app.jinja_env.globals.update(
-    TITLE_MAX=notes.TITLE_MAX, BODY_MAX=notes.BODY_MAX, NOTES_MAX=notes.NOTES_MAX,
-    PASSWORD_MIN=passwords.PASSWORD_MIN, PASSWORD_MAX=passwords.PASSWORD_MAX, csrf_token=csrf.token,
+    TITLE_MAX=notes.TITLE_MAX,
+    BODY_MAX=notes.BODY_MAX,
+    NOTES_MAX=notes.NOTES_MAX,
+    PASSWORD_MIN=passwords.PASSWORD_MIN,
+    PASSWORD_MAX=passwords.PASSWORD_MAX,
+    csrf_token=csrf.token,
 )
 
 
@@ -100,7 +104,9 @@ HTTP_MESSAGES = {404: "This page does not exist.", 405: "That is not possible he
 @app.errorhandler(HTTPException)
 def http_error(error):
     response = error.get_response()
-    response.set_data(render_template("error.html", code=error.code, message=HTTP_MESSAGES.get(error.code, "That did not work.")))
+    response.set_data(
+        render_template("error.html", code=error.code, message=HTTP_MESSAGES.get(error.code, "That did not work."))
+    )
     return response
 
 

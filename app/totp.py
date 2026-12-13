@@ -24,7 +24,7 @@ def new_secret():
 def code_at(secret, step, digits=DIGITS, digest=hashlib.sha1):
     mac = hmac.new(base64.b32decode(secret), struct.pack(">Q", step), digest).digest()
     offset = mac[-1] & 0x0F
-    number = int.from_bytes(mac[offset:offset + 4], "big") & 0x7FFFFFFF
+    number = int.from_bytes(mac[offset : offset + 4], "big") & 0x7FFFFFFF
     return str(number % 10**digits).zfill(digits)
 
 
@@ -45,5 +45,4 @@ def matching_step(secret, code, now=None):
 # The otpauth:// link in the QR code, in the Key Uri Format that authenticator apps read.
 def provisioning_uri(secret, username, issuer="Notes"):
     label = quote(f"{issuer}:{username}")
-    return (f"otpauth://totp/{label}?secret={secret}&issuer={quote(issuer)}"
-            f"&algorithm=SHA1&digits={DIGITS}&period={STEP}")
+    return f"otpauth://totp/{label}?secret={secret}&issuer={quote(issuer)}&algorithm=SHA1&digits={DIGITS}&period={STEP}"

@@ -1,9 +1,9 @@
 # Notes: create, show, edit and delete.
 
-from flask import Blueprint, abort, g, redirect, render_template, request, url_for
-
 import encryption
 import events
+from flask import Blueprint, abort, g, redirect, render_template, request, url_for
+
 from db import query
 
 bp = Blueprint("notes", __name__)
@@ -25,11 +25,15 @@ def index():
             return render_template("notes.html", notes=fetch_notes(), error=error, title=title, body=body), 400
         # Count and insert in one statement. shortcut: simultaneous requests can together go a few over it,
         # at most one per worker; a lock would slow down every note for a limit that only stops growth.
-        if query(
-            "INSERT INTO notes (user_id, title, body) SELECT %s, %s, %s"
-            " WHERE (SELECT count(*) FROM notes WHERE user_id = %s) < %s RETURNING id",
-            (g.user.id, *sealed(title, body), g.user.id, NOTES_MAX), one=True,
-        ) is None:
+        if (
+            query(
+                "INSERT INTO notes (user_id, title, body) SELECT %s, %s, %s"
+                " WHERE (SELECT count(*) FROM notes WHERE user_id = %s) < %s RETURNING id",
+                (g.user.id, *sealed(title, body), g.user.id, NOTES_MAX),
+                one=True,
+            )
+            is None
+        ):
             events.event("note_limit")
             error = f"You have reached the maximum of {NOTES_MAX} notes. Delete one first."
             return render_template("notes.html", notes=fetch_notes(), error=error, title=title, body=body), 400

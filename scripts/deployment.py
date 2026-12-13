@@ -30,9 +30,11 @@ SECRETS = ("POSTGRES_PASSWORD", "APP_DB_PASSWORD", "FLASK_SECRET_KEY", "DATA_ENC
 # What must be on the machine per target, and what for.
 NEEDS = {
     "local": [("docker", "Docker with Compose v2, for the containers")],
-    "azure": [("az", "the Azure CLI, to sign in and set up the Terraform state"),
-              ("terraform", "Terraform 1.11 or newer, for the resources"),
-              ("git", "Git, to find the image GitHub built from your app/")],
+    "azure": [
+        ("az", "the Azure CLI, to sign in and set up the Terraform state"),
+        ("terraform", "Terraform 1.11 or newer, for the resources"),
+        ("git", "Git, to find the image GitHub built from your app/"),
+    ],
 }
 # Without a terminal no questions, only defaults. ask() turns it off on EOF: read it as deployment.INTERACTIVE.
 INTERACTIVE = sys.stdin.isatty()
@@ -45,9 +47,12 @@ INDENT = "   "
 FANCY = sys.stdout.isatty()
 if FANCY and os.name == "nt":
     import ctypes
+
     _kernel = ctypes.windll.kernel32
     _handle, _mode = _kernel.GetStdHandle(-11), ctypes.c_uint32()
-    FANCY = bool(_kernel.GetConsoleMode(_handle, ctypes.byref(_mode)) and _kernel.SetConsoleMode(_handle, _mode.value | 4))
+    FANCY = bool(
+        _kernel.GetConsoleMode(_handle, ctypes.byref(_mode)) and _kernel.SetConsoleMode(_handle, _mode.value | 4)
+    )
 
 
 # A line under a heading with a mark; the lines after the first are indented under its text.
@@ -158,15 +163,21 @@ def check_tools(target):
 # Hackmode for the hacking week, off by default. Returns the settings, or None per setting.
 def hackmode():
     heading("🏫 Hackmode, only for the hacking week, when the whole class attacks from one school address")
-    info("n: normal (default), per address 20 failed logins per 15 minutes and 10 new accounts per hour\n"
-         "y: hacking week, per address 100 failed logins per 15 minutes and 60 new accounts per hour,\n"
-         "   so classmates do not lock each other out")
+    info(
+        "n: normal (default), per address 20 failed logins per 15 minutes and 10 new accounts per hour\n"
+        "y: hacking week, per address 100 failed logins per 15 minutes and 60 new accounts per hour,\n"
+        "   so classmates do not lock each other out"
+    )
     if not yes("Hackmode on?"):
         return {"THROTTLE_IP_MODE": None, "THROTTLE_PAIR_EXEMPT_USERS": None}
     # A shared demo account that everyone may attack: wrong passwords then do not lock it for the rest. The same rule
     # as a username in the app; "-" is no demo account.
-    demo = ask("Shared demo account, not locked by wrong passwords (- for none)", "hackingweek", r"[A-Za-z0-9_]{3,20}|-",
-               said="Demo account")
+    demo = ask(
+        "Shared demo account, not locked by wrong passwords (- for none)",
+        "hackingweek",
+        r"[A-Za-z0-9_]{3,20}|-",
+        said="Demo account",
+    )
     return {"THROTTLE_IP_MODE": "hackweek", "THROTTLE_PAIR_EXEMPT_USERS": None if demo == "-" else demo}
 
 
@@ -184,12 +195,14 @@ def terraform(*args):
 def az_error(stderr):
     lines = [line for line in stderr.strip().splitlines() if not line.startswith("WARNING:")] or [""]
     first = lines[0].removeprefix("ERROR: ")
-    return "\n".join([first, *(line for line in lines[1:] if not ((value := line.partition(": ")[2]) and value in first))])
+    return "\n".join(
+        [first, *(line for line in lines[1:] if not ((value := line.partition(": ")[2]) and value in first))]
+    )
 
 
 # The Azure CLI without a shell: the output, or on an error stop (or None with ignore_error).
 def az(*args, ignore_error=False):
-    result = subprocess.run([shutil.which("az") or "az", *args], capture_output=True, text=True)
+    result = subprocess.run([shutil.which("az") or "az", *args], capture_output=True, text=True, check=False)
     if result.returncode == 0:
         return result.stdout.strip()
     if ignore_error:
@@ -199,7 +212,7 @@ def az(*args, ignore_error=False):
 
 # Git in this folder; None if it does not work.
 def git(*args):
-    result = subprocess.run([shutil.which("git"), *args], cwd=REPO, capture_output=True, text=True)
+    result = subprocess.run([shutil.which("git"), *args], cwd=REPO, capture_output=True, text=True, check=False)
     return result.stdout.strip() if result.returncode == 0 else None
 
 
@@ -213,7 +226,7 @@ def github_repo():
 def gh(*args, stdin=None):
     if not shutil.which("gh"):
         return None
-    result = subprocess.run([shutil.which("gh"), *args], input=stdin, capture_output=True, text=True)
+    result = subprocess.run([shutil.which("gh"), *args], input=stdin, capture_output=True, text=True, check=False)
     return result.stdout.strip() if result.returncode == 0 else None
 
 

@@ -12,8 +12,23 @@ USAGE = (
     "    python tests/securitytest.py --wipe                all tests\n"
     "    python tests/securitytest.py --wipe bruteforce     only bruteforcetest.py; more names are allowed too"
 )
-import base64, hashlib, hmac, http.cookiejar, importlib, json, os, re, struct, subprocess, sys, threading, time, zlib
-import urllib.error, urllib.parse, urllib.request
+import base64
+import hashlib
+import hmac
+import http.cookiejar
+import importlib
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zlib
 
 # The same module as __main__ and as securitytest, so the tests share one list of results.
 sys.modules.setdefault("securitytest", sys.modules[__name__])
@@ -49,7 +64,7 @@ number = [0, 0]
 
 def compose(*args):
     # A docker compose command in the repo, with the output as text.
-    return subprocess.run(["docker", "compose", *args], capture_output=True, text=True, cwd=REPO)
+    return subprocess.run(["docker", "compose", *args], capture_output=True, text=True, cwd=REPO, check=False)
 
 
 def in_app(src, *env, run=("python", "-c")):
@@ -71,6 +86,7 @@ def client():
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *args, **kwargs):
             return None
+
     jar = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), NoRedirect)
     opener.jar = jar
@@ -91,9 +107,22 @@ def registration_counter():
     # The key of the registration counter for the address the tests reach the app from: the gateway of Docker.
     global register_key
     if register_key is None:
-        gw = subprocess.run(["docker", "network", "inspect", f"{os.path.basename(REPO).lower()}_default", "--format",
-                             "{{(index .IPAM.Config 0).Gateway}}"], capture_output=True, text=True).stdout.strip()
-        register_key = in_app(f"import throttle; print(throttle.limit('register_ip', throttle.client_ip({gw!r})).key)").stdout.strip()
+        gw = subprocess.run(
+            [
+                "docker",
+                "network",
+                "inspect",
+                f"{os.path.basename(REPO).lower()}_default",
+                "--format",
+                "{{(index .IPAM.Config 0).Gateway}}",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.strip()
+        register_key = in_app(
+            f"import throttle; print(throttle.limit('register_ip', throttle.client_ip({gw!r})).key)"
+        ).stdout.strip()
     return register_key
 
 
@@ -178,7 +207,7 @@ def code(key, offset=0):
     # The TOTP code an authenticator app would show now (plus offset steps) (RFC 6238).
     mac = hmac.new(base64.b32decode(key), struct.pack(">Q", int(time.time() // 30) + offset), hashlib.sha1).digest()
     o = mac[-1] & 15
-    return f"{(int.from_bytes(mac[o:o + 4], 'big') & 0x7FFFFFFF) % 1000000:06d}"
+    return f"{(int.from_bytes(mac[o : o + 4], 'big') & 0x7FFFFFFF) % 1000000:06d}"
 
 
 def fresh(sec, u):
@@ -226,8 +255,10 @@ if __name__ == "__main__":
     chosen = [t for t in TESTS if t in chosen] or list(TESTS)
     full = chosen == list(TESTS)
     # One blank line before a section, two before a test file and before the result: the files stand apart.
-    print("\n== 0. SECURITY TEST (securitytest.py) ==\nEmpties the tables users and auth_throttle, then runs:"
-          + "".join(f"\n   {i}. {t}test.py" for i, t in enumerate(chosen, 1)))
+    print(
+        "\n== 0. SECURITY TEST (securitytest.py) ==\nEmpties the tables users and auth_throttle, then runs:"
+        + "".join(f"\n   {i}. {t}test.py" for i, t in enumerate(chosen, 1))
+    )
     sql("DELETE FROM auth_throttle; DELETE FROM users;")
     for i, name in enumerate(chosen, 1):
         number[:] = [i, 0]
@@ -238,6 +269,9 @@ if __name__ == "__main__":
     sql("DELETE FROM auth_throttle; DELETE FROM users;")
     fails = [n for n, ok in results if not ok]
     print("\n\n== RESULT ==")
-    print(f"ALL GOOD: {len(results)} checks" if not fails
-          else f"{len(fails)} of {len(results)} FAILED:" + "".join(f"\n   {n.strip()}" for n in fails))
+    print(
+        f"ALL GOOD: {len(results)} checks"
+        if not fails
+        else f"{len(fails)} of {len(results)} FAILED:" + "".join(f"\n   {n.strip()}" for n in fails)
+    )
     sys.exit(1 if fails else 0)

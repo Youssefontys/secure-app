@@ -2,15 +2,15 @@
 
 import io
 
-import segno
-from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, session, url_for
-
 import encryption
 import events
 import passwords
+import segno
 import throttle
 import totp
 from auth import check_code, keep_this_session, new_recovery_code
+from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, session, url_for
+
 from db import query
 
 bp = Blueprint("account", __name__, url_prefix="/account")
@@ -26,7 +26,8 @@ def render_account(error=None, status=200, headers=None):
     profile = query(
         "SELECT username, created_at, (SELECT count(*) FROM notes WHERE user_id = users.id) AS note_count"
         " FROM users WHERE id = %s",
-        (g.user.id,), one=True,
+        (g.user.id,),
+        one=True,
     )
     return render_template("account.html", profile=profile, error=error), status, headers or {}
 
@@ -37,8 +38,10 @@ def setup_2fa():
         return redirect(url_for("account.index"))
     # A new secret only counts after a first valid code, so you do not lock yourself out.
     # The secret is only stored encrypted in the database (MIT-17).
-    query("UPDATE users SET totp_secret = %s, totp_last_step = NULL WHERE id = %s AND totp_secret IS NULL",
-          (encryption.encrypt(totp.new_secret(), "totp_secret", g.user.id), g.user.id))
+    query(
+        "UPDATE users SET totp_secret = %s, totp_last_step = NULL WHERE id = %s AND totp_secret IS NULL",
+        (encryption.encrypt(totp.new_secret(), "totp_secret", g.user.id), g.user.id),
+    )
     user = query("SELECT totp_secret FROM users WHERE id = %s", (g.user.id,), one=True)
     secret = encryption.decrypt(user.totp_secret, "totp_secret", g.user.id)
     # No longer decrypts (for example a new key): the secret did not work anywhere yet, so start again.
@@ -46,18 +49,21 @@ def setup_2fa():
         query("UPDATE users SET totp_secret = NULL WHERE id = %s AND NOT totp_enabled", (g.user.id,))
         return redirect(url_for("account.setup_2fa"))
     # The key in groups of four, to type over if scanning does not work.
-    grouped = " ".join(secret[i:i + 4] for i in range(0, len(secret), 4))
+    grouped = " ".join(secret[i : i + 4] for i in range(0, len(secret), 4))
     if request.method != "POST":
         return render_template("setup_2fa.html", secret=grouped)
 
     if error := check_code(g.user.id):
         return render_template("setup_2fa.html", secret=grouped, error=error.message), *throttle.refusal(error.minutes)
     # Sessions from before the second factor started with only a password; they expire now.
-    keep_this_session(query(
-        "UPDATE users SET totp_enabled = true, session_version = session_version + 1"
-        " WHERE id = %s RETURNING session_version",
-        (g.user.id,), one=True,
-    ))
+    keep_this_session(
+        query(
+            "UPDATE users SET totp_enabled = true, session_version = session_version + 1"
+            " WHERE id = %s RETURNING session_version",
+            (g.user.id,),
+            one=True,
+        )
+    )
     events.event("twofa_enabled")
     return render_template("recovery_code.html", code=new_recovery_code(g.user.id), first=True)
 
@@ -89,11 +95,14 @@ def reset_2fa():
     # Password and code
     if refused := refuse_without_both_factors():
         return refused
-    keep_this_session(query(
-        "UPDATE users SET totp_secret = NULL, totp_enabled = false, totp_last_step = NULL, recovery_hash = NULL,"
-        " session_version = session_version + 1 WHERE id = %s RETURNING session_version",
-        (g.user.id,), one=True,
-    ))
+    keep_this_session(
+        query(
+            "UPDATE users SET totp_secret = NULL, totp_enabled = false, totp_last_step = NULL, recovery_hash = NULL,"
+            " session_version = session_version + 1 WHERE id = %s RETURNING session_version",
+            (g.user.id,),
+            one=True,
+        )
+    )
     events.event("twofa_reset")
     flash("Set up two-step verification again with your new phone.")
     return redirect(url_for("account.setup_2fa"))
@@ -123,10 +132,13 @@ def change_password():
         return refused
 
     # All other sessions expire
-    keep_this_session(query(
-        "UPDATE users SET password_hash = %s, session_version = session_version + 1 WHERE id = %s RETURNING session_version",
-        (passwords.hash_password(password), g.user.id), one=True,
-    ))
+    keep_this_session(
+        query(
+            "UPDATE users SET password_hash = %s, session_version = session_version + 1 WHERE id = %s RETURNING session_version",
+            (passwords.hash_password(password), g.user.id),
+            one=True,
+        )
+    )
     events.event("password_changed")
     flash("Your password has been changed.")
     return redirect(url_for("account.index"))
