@@ -109,6 +109,8 @@ def run():
     # A process with a pool that ends, like a worker at a deploy: the pool must close before Python shuts down. Without
     # that its __del__ ran during the shutdown and printed "cannot join thread at interpreter shutdown" (10-12-2026).
     ended = in_app("import db; print(db.query('SELECT 1 AS one', one=True).one)")
-    check("  a process with a pool ends without a traceback of the pool",
-          (ended.returncode, ended.stdout.strip(), "Traceback" in ended.stderr, "cannot join thread" in ended.stderr),
-          (0, "1", False, False))
+    check(
+        "  a process with a pool ends without a traceback of the pool",
+        (ended.returncode, ended.stdout.strip(), "Traceback" in ended.stderr, "cannot join thread" in ended.stderr),
+        (0, "1", False, False),
+    )
