@@ -1,0 +1,5 @@
+# Ruff: one layout for all Python (ruff format) and a lint (ruff check) with the default rules of the pinned version.
+# Both run in the check of every pull request (CI-image.yml), so an unused import or a long line stops there.
+line-length = 120
+# The oldest Python that runs this code: the scripts and tests on the runner (Ubuntu 24.04). The app has 3.15.
+target-version = "py312"

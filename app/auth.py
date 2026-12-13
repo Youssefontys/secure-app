@@ -8,14 +8,14 @@ import time
 from collections import namedtuple
 from functools import wraps
 
-import psycopg
-from flask import Blueprint, Response, flash, g, redirect, render_template, request, session, url_for
-
 import encryption
 import events
 import passwords
+import psycopg
 import throttle
 import totp
+from flask import Blueprint, Response, flash, g, redirect, render_template, request, session, url_for
+
 from db import query
 
 bp = Blueprint("auth", __name__)
@@ -28,8 +28,17 @@ SESSION_MAX_SECONDS = 8 * 3600
 CodeError = namedtuple("CodeError", "message minutes")
 SETUP_ENDPOINTS = {"account.setup_2fa", "account.qr_2fa"}
 # The only routes without a login; every other route is closed by default (MIT-24).
-PUBLIC_ENDPOINTS = {"auth.register", "auth.login", "auth.login_code", "auth.login_recover", "auth.forgot_password",
-                     "auth.logout", "auth.privacy", "auth.security_txt", "static"}
+PUBLIC_ENDPOINTS = {
+    "auth.register",
+    "auth.login",
+    "auth.login_code",
+    "auth.login_recover",
+    "auth.forgot_password",
+    "auth.logout",
+    "auth.privacy",
+    "auth.security_txt",
+    "static",
+}
 # RFC 9116. The contact is GitHub's own private vulnerability reporting (SECURITY.md); Expires at most a year out,
 # so this itself expires rather than silently going stale.
 SECURITY_TXT = (
@@ -104,6 +113,7 @@ def logged_out_only(view):
         if g.user is not None:
             return redirect(url_for("notes.index"))
         return view(*args, **kwargs)
+
     return wrapper
 
 
@@ -134,7 +144,9 @@ def register():
     if not USERNAME.fullmatch(username):
         # The form itself blocks this with pattern and maxlength: reaching here is not a browser typo.
         events.event("input_malformed", field="username")
-        return render_template("auth.html", error="Choose a username of 3 to 20 characters: letters, digits and _."), 400
+        return render_template(
+            "auth.html", error="Choose a username of 3 to 20 characters: letters, digits and _."
+        ), 400
     if error := passwords.password_problem(password, username=username):
         return render_template("auth.html", error=error), 400
     # Count only just before hashing: only a registration that really calculates counts (MIT-30).
@@ -142,8 +154,11 @@ def register():
         error = f"Too many new accounts from this address. {throttle.try_again(minutes)}"
         return render_template("auth.html", error=error), *throttle.refusal(minutes)
     try:
-        row = query("INSERT INTO users (username, password_hash) VALUES (%s, %s) RETURNING id",
-                    (username, passwords.hash_password(password)), one=True)
+        row = query(
+            "INSERT INTO users (username, password_hash) VALUES (%s, %s) RETURNING id",
+            (username, passwords.hash_password(password)),
+            one=True,
+        )
     except psycopg.errors.UniqueViolation:
         events.event("register_taken", username=username)
         return render_template("auth.html", error="That username is already taken."), 409
@@ -165,7 +180,9 @@ def login():
     if minutes := throttle.attempt(*limits):
         return render_template("auth.html", error=throttle.message(minutes)), *throttle.refusal(minutes)
     row = USERNAME.fullmatch(username) and query(
-        "SELECT id, password_hash, totp_enabled, session_version FROM users WHERE username = %s", (username,), one=True,
+        "SELECT id, password_hash, totp_enabled, session_version FROM users WHERE username = %s",
+        (username,),
+        one=True,
     )
     if not passwords.matches(row and row.password_hash, password):
         events.event("login_failed", **target(row, username))
@@ -234,7 +251,7 @@ def hash_recovery_code(text):
 # A new recovery code of 128 bits: the code to show once, and the hash to store.
 def make_recovery_code():
     code = secrets.token_hex(16)
-    return "-".join(code[i:i + 4] for i in range(0, len(code), 4)), hash_recovery_code(code)
+    return "-".join(code[i : i + 4] for i in range(0, len(code), 4)), hash_recovery_code(code)
 
 
 # Sets a new recovery code for this account and returns it; an earlier code expires.
@@ -266,7 +283,8 @@ def login_recover():
     row = query(
         "UPDATE users SET recovery_hash = NULL, totp_secret = NULL, totp_enabled = false, totp_last_step = NULL,"
         " session_version = session_version + 1 WHERE id = %s AND recovery_hash = %s RETURNING session_version",
-        (user_id, given), one=True,
+        (user_id, given),
+        one=True,
     )
     if row is None:
         return render_template("login_recover.html", error="Incorrect recovery code."), 400
@@ -295,7 +313,9 @@ def forgot_password():
     if minutes := throttle.attempt(*limits):
         return render_template("login_forgot.html", error=throttle.message(minutes)), *throttle.refusal(minutes)
     user = USERNAME.fullmatch(username) and query(
-        "SELECT id, recovery_hash FROM users WHERE username = %s AND totp_enabled", (username,), one=True,
+        "SELECT id, recovery_hash FROM users WHERE username = %s AND totp_enabled",
+        (username,),
+        one=True,
     )
     given = hash_recovery_code(request.form.get("recovery_code", ""))
     if not (user and user.recovery_hash and hmac.compare_digest(given, user.recovery_hash)):
@@ -311,7 +331,8 @@ def forgot_password():
     row = query(
         "UPDATE users SET password_hash = %s, recovery_hash = %s, session_version = session_version + 1"
         " WHERE id = %s AND recovery_hash = %s RETURNING id",
-        (passwords.hash_password(password), new_hash, user.id, given), one=True,
+        (passwords.hash_password(password), new_hash, user.id, given),
+        one=True,
     )
     if row is None:
         return render_template("login_forgot.html", error=FORGOT_WRONG), 400
@@ -351,7 +372,8 @@ def check_code(user_id):
         "UPDATE users SET totp_last_step = %s"
         " WHERE id = %s AND (totp_last_step IS NULL OR totp_last_step < %s)"
         " AND NOT EXISTS (SELECT 1 FROM auth_throttle WHERE key = %s AND locked_until > now()) RETURNING id",
-        (step, user_id, step, code_limit.key), one=True,
+        (step, user_id, step, code_limit.key),
+        one=True,
     ):
         throttle.succeeded(code_limit)
         return None
@@ -367,8 +389,11 @@ def check_code(user_id):
 # After a login: the wrong codes since the previous one, read and set to 0 in one statement. Only after the last
 # factor, so whoever has only the password learns nothing.
 def report_wrong_codes(user_id, own):
-    row = query("WITH old AS (SELECT totp_failures FROM users WHERE id = %s FOR UPDATE)"
-                " UPDATE users SET totp_failures = 0 FROM old WHERE users.id = %s RETURNING old.totp_failures",
-                (user_id, user_id), one=True)
+    row = query(
+        "WITH old AS (SELECT totp_failures FROM users WHERE id = %s FOR UPDATE)"
+        " UPDATE users SET totp_failures = 0 FROM old WHERE users.id = %s RETURNING old.totp_failures",
+        (user_id, user_id),
+        one=True,
+    )
     if (n := (row.totp_failures if row else 0) - own) > 0:
         flash(f"Since your last login, your two-step code was entered incorrectly {n} time{'' if n == 1 else 's'}.")

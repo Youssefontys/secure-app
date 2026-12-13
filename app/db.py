@@ -20,7 +20,10 @@ def _get_pool():
         # At most 4: the threads per worker (app/Dockerfile). check tests a connection before lending it, so after a
         # restart of the database a dead one is replaced instead of giving a visitor a 500.
         _pool = ConnectionPool(
-            DATABASE_URL, min_size=1, max_size=4, check=ConnectionPool.check_connection,
+            DATABASE_URL,
+            min_size=1,
+            max_size=4,
+            check=ConnectionPool.check_connection,
             kwargs={"autocommit": True, "row_factory": namedtuple_row, "options": f"-c TimeZone={TIMEZONE}"},
         )
         # Closed when the worker exits, while Python still runs. Otherwise its __del__ closes it during the shutdown of

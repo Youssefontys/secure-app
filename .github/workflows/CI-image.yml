@@ -18,6 +18,7 @@ env:
   TRIVY: aquasec/trivy:0.76.0@sha256:2416d1f74045b57274df1a340eee6b510cacd73c66a6ccb8da092b117eb7d222
   HADOLINT: hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
   ZIZMOR: ghcr.io/zizmorcore/zizmor:1.32.0@sha256:3014cc8f68f663935f69b3c3e0e41f5ce102b268d97db13db0f62208747f860d
+  RUFF: ghcr.io/astral-sh/ruff:0.17.7@sha256:4f73d03f5f22c169f1f2231c6e57f2122e2cd3d7079d2dcd373dd56ee8601e99
 
 jobs:
   # On a pull request, only with read rights: on a pull request from a fork GitHub gives no more anyway.
@@ -46,6 +47,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: docker run --rm -v "$PWD:/scan" -w /scan -e GH_TOKEN "$ZIZMOR" .
+
+      # The Python (ruff.toml): an unused import, an undefined name or a layout that differs fails here, in seconds,
+      # before the build and the security test. Read-only, so it checks and changes nothing.
+      - name: Lint the Python (ruff)
+        run: |
+          docker run --rm -v "$PWD:/io:ro" "$RUFF" check --no-cache --output-format github .
+          docker run --rm -v "$PWD:/io:ro" "$RUFF" format --diff --no-cache .
 
       # ghcr.io wants lower case; the label links the package to this repo.
       - &build

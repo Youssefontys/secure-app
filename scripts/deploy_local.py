@@ -59,11 +59,17 @@ def run():
                 set_env(name, value)
     heading("🐳 Containers: building and starting; the first time this takes a while")
     print()
-    if subprocess.run([shutil.which("docker"), "compose", "up", "-d", "--build", "--wait"], cwd=REPO).returncode != 0:
-        stop("docker compose up did not work; the message from Docker is above.\n"
-             "Is Docker running (on Windows: Docker Desktop)? Start it and try again.")
+    if (
+        subprocess.run(
+            [shutil.which("docker"), "compose", "up", "-d", "--build", "--wait"], cwd=REPO, check=False
+        ).returncode
+        != 0
+    ):
+        stop(
+            "docker compose up did not work; the message from Docker is above.\n"
+            "Is Docker running (on Windows: Docker Desktop)? Start it and try again."
+        )
     ok("Running")
     heading("🎉 Done! The app runs on http://127.0.0.1:5000")
-    info("Stop it: docker compose down\n"
-         "Everything gone, the data too: python scripts/deployment.py undo")
+    info("Stop it: docker compose down\nEverything gone, the data too: python scripts/deployment.py undo")
     print()
