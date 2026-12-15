@@ -4,8 +4,8 @@
   "author": "Youssefontys",
   "role": "Maintainer of the secure-app image",
   "timestamp": "2026-11-15T12:00:00Z",
-  "last_updated": "2026-12-07T12:00:00Z",
-  "version": 4,
+  "last_updated": "2026-12-16T12:00:00Z",
+  "version": 5,
   "statements": [
     {
       "vulnerability": {
@@ -575,6 +575,19 @@
       "status": "not_affected",
       "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
       "impact_statement": "The flaw is in the handling of the CAMMAC authorization data (a container for authentication indicators); whether it sits in the KDC or in libkrb5 is not described in the Debian tracker. An attacker reaches it with a message to or from a Kerberos server. The app talks to no Kerberos server: its database connection logs in with a password, not GSSAPI, there is no krb5.conf, no KRB5 variable and no ticket cache. The security test checks all four, in the running container (MIT-41)."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-91094"
+      },
+      "products": [
+        {
+          "@id": "pkg:deb/debian/dpkg@1.22.22"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in dpkg-source, when it unpacks a 3.0 (quilt) source package. dpkg-source is in dpkg-dev, which is not in the image: only the binary package dpkg is (checked in the SBoM, 16-12-2026). Nothing in the image builds or unpacks source packages. Debian marks it a minor issue without a fix for trixie."
     }
   ]
 }
