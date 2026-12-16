@@ -15,7 +15,8 @@ on:
 permissions: {}
 
 jobs:
-  # Only a new image is worth an approval: did app/ change against the previous main? By hand it always deploys.
+  # Only a new image is worth an approval: did app/ change since the last commit on main with a built image? By hand it
+  # always deploys.
   changed:
     # Only once deploy_azure.py set up deploying from GitHub (the variable AZURE_DEPLOY; undo removes it): otherwise the
     # job below would make GitHub recreate the environment azure and show an empty deployment. Not after a pull request
@@ -27,6 +28,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      # Reading the earlier runs of "1 · Image", to find the last image that was built.
+      actions: read
     outputs:
       tree: ${{ steps.tree.outputs.tree }}
       deploy: ${{ steps.tree.outputs.deploy }}
@@ -39,8 +42,17 @@ jobs:
         run: |
           tree() { gh api "repos/$GITHUB_REPOSITORY/git/trees/$1" --jq '.tree[] | select(.path == "app") | .sha'; }
           now=$(tree "$SHA")
-          before=$(tree "$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA" --jq '.parents[0].sha')")
           echo "tree=$now" >> "$GITHUB_OUTPUT"
+          # Not the parent: when Image failed on a commit (a new CVE, 15-12-2026), its deploy never ran, and the next
+          # commit has to bring that change along. So the newest earlier commit on main with a successful Image.
+          before=""
+          for sha in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/CI-image.yml/runs?branch=main&event=push&status=success&per_page=30" \
+                         --jq '.workflow_runs[].head_sha'); do
+            [ "$sha" = "$SHA" ] && continue
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$SHA" --jq .status)" = ahead ] || continue
+            before=$(tree "$sha")
+            break
+          done
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$now" != "$before" ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else

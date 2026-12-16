@@ -116,9 +116,10 @@ class Spinner:
 
 
 # A question under the current heading, with a default; only an answer that fully matches pattern (allowlist,
-# MIT-22). shown replaces what is between the brackets, labels how the answer is said back. In a terminal the
-# question is replaced by its ✅ line once answered. No input (EOF) counts as no terminal.
-def ask(question, default, pattern, shown=None, labels=None, said=None):
+# MIT-22). shown replaces what is between the brackets, labels how the answer is said back, wrong says what is
+# allowed when an answer does not match. In a terminal the question is replaced by its ✅ line once answered. No input
+# (EOF) counts as no terminal.
+def ask(question, default, pattern, shown=None, labels=None, said=None, wrong=None):
     global INTERACTIVE
     prompt = f"{INDENT}{question} [{shown or default}]: " if shown or default else f"{INDENT}{question}: "
     while True:
@@ -131,7 +132,7 @@ def ask(question, default, pattern, shown=None, labels=None, said=None):
         answer = raw.strip() or default
         if re.fullmatch(pattern, answer):
             break
-        warn("That is not possible here; please try again.")
+        warn(f"{wrong or 'That is not possible here'}; please try again.")
     if FANCY:
         rows = math.ceil((len(prompt) + len(raw)) / max(shutil.get_terminal_size().columns, 1)) or 1
         sys.stdout.write("\x1b[1A\x1b[2K" * rows)

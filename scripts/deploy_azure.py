@@ -514,9 +514,15 @@ def run():
     blue = before.get("blue_team_emails") or "-"
     if deployment.INTERACTIVE:
         heading("📧 Mails: on a lockout and the other alerts Azure sends a mail within a few minutes")
-        email = ask("To which address?", email or "-", EMAIL, said="Address")
+        email = ask(
+            "To which address?", email or "-", EMAIL, said="Address", wrong="One address, such as name@example.com"
+        )
         blue = ask(
-            "Extra addresses for the Blue Teamers, separated by commas (- for none)", blue, EMAILS, said="Blue Teamers"
+            "Extra addresses for the Blue Teamers, separated by commas (- for none)",
+            blue,
+            EMAILS,
+            said="Blue Teamers",
+            wrong="Addresses separated by commas, without spaces, or - for none",
         )
     # An own domain: the one already on the app is offered again. Without a terminal only that one is checked.
     domain = next(iter(app_domains()), "-")
@@ -526,7 +532,13 @@ def run():
             "Only a subdomain, such as notes.example.tech. Once, you set the name servers of the domain at your\n"
             "registrar to those of Azure; after that every deployment sets the records itself, and undo removes them."
         )
-        domain = ask("Which domain (- for none)?", domain, rf"-|{DOMAIN}", said="Domain").lower()
+        domain = ask(
+            "Which domain (- for none)?",
+            domain,
+            rf"-|{DOMAIN}",
+            said="Domain",
+            wrong="Only a subdomain, such as notes.example.tech, not example.tech itself; or - for none",
+        ).lower()
     if not re.fullmatch(EMAIL, email):
         stop("No email address for the alert; run this script in a terminal and fill one in.")
     blue = [] if blue == "-" else blue.split(",")
