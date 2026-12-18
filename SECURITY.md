@@ -29,4 +29,4 @@ This only covers what is mine to allow: not Azure, GitHub, Fontys or anyone else
 
 ## Known and accepted
 
-Read the Status in the README first: what is not there yet is planned for a later week, and the findings of the scans that are accepted have a decision with the reason: for the image in `vex/openvex.json`, for Terraform in `.trivyignore.yaml`, and for the passive scan of the app in `zap-rules.tsv`.
+Read the Status in the README first: what is not there yet is planned for a later week, and the findings of the scans that are accepted have a decision with the reason: for the image in `vex/openvex.json`, for Terraform in `.github/.trivyignore.yaml`, and for the passive scan of the app in `.github/zap-rules.tsv`.

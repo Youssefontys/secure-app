@@ -1,5 +1,5 @@
 # IaC scan (MIT-47): Trivy checks terraform/ for misconfigurations on every pull request that changes it, without
-# planning or applying. Every finding has a decision in .trivyignore.yaml; a finding without one fails the job.
+# planning or applying. Every finding has a decision in .github/.trivyignore.yaml; a finding without one fails the job.
 name: "3 · IaC"
 
 on:
@@ -7,7 +7,7 @@ on:
     branches: [main]
     paths:
       - terraform/**
-      - .trivyignore.yaml
+      - .github/.trivyignore.yaml
       - .github/workflows/CI-iac.yml
 
 # No rights by default; the job only reads the code.
@@ -28,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # All severities: the decisions in .trivyignore.yaml cover the low ones too. lists what a decision hides.
+      # All severities: the decisions in .github/.trivyignore.yaml cover the low ones too. lists what a decision hides.
       - name: Trivy config
         run: |
-          docker run --rm -v "$PWD:/scan" "$TRIVY" config /scan/terraform --ignorefile /scan/.trivyignore.yaml             --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --exit-code 1
+          docker run --rm -v "$PWD:/scan" "$TRIVY" config /scan/terraform --ignorefile /scan/.github/.trivyignore.yaml             --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --exit-code 1
