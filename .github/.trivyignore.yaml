@@ -13,21 +13,23 @@ misconfigurations:
       Accepted, four secrets: without automatic rotation an expiry date stops the app on one day, and the data key must
       never expire (a new one makes all notes unreadable).
   - id: AZU-0019
-    expired_at: 2026-12-14
+    expired_at: 2027-02-01
     paths:
       - database.tf
     statement: >-
       Open, not decided: the database log goes nowhere yet (Week 6, Logging). It becomes a fix when the log has a place
-      to go, and this decision is then removed.
+      to go, and this decision is then removed. The first term (14-12-2026) ran out during the hacking week; renewed on
+      18-12-2026, with Azure removed, until the next deployment.
   - id: AZU-0021
-    expired_at: 2026-12-14
+    expired_at: 2027-02-01
     paths:
       - database.tf
     statement: >-
       Open, not decided: the app limits attempts itself (MIT-10); the database parameter waits for the same step as AZU-0019.
+      Renewed on 18-12-2026, as AZU-0019.
   - id: AZU-0024
-    expired_at: 2026-12-14
+    expired_at: 2027-02-01
     paths:
       - database.tf
     statement: >-
-      Open, not decided: waits for the same step as AZU-0019.
+      Open, not decided: waits for the same step as AZU-0019. Renewed on 18-12-2026, as AZU-0019.
