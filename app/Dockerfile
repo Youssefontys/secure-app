@@ -7,13 +7,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # The libpq of Debian, pinned (MIT-03, MIT-43): Debian updates it and the scan sees it. A newer version makes the build
-# fail: update it then. zlib1g, libzstd1, OpenSSL and glibc on the fixed version of Debian Security (CVE-2026-76844,
-# CVE-2026-85091, CVE-2026-124851, CVE-2026-107494, CVE-2026-124709, CVE-2026-136270), until the base image has it.
+# fail: update it then. zlib1g, libzstd1, OpenSSL, glibc and shadow on the fixed version of Debian Security
+# (CVE-2026-76844, CVE-2026-85091, CVE-2026-124851, CVE-2026-107494, CVE-2026-124709, CVE-2026-136270,
+# CVE-2026-150246), until the base image has it.
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends libpq5=17.12-0+deb13u1 zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
     libzstd1=1.5.7+dfsg-1+deb13u1 \
     libssl3t64=3.5.10-1~deb13u1 openssl=3.5.10-1~deb13u1 openssl-provider-legacy=3.5.10-1~deb13u1 \
     libc6=2.41-12+deb13u6 libc-bin=2.41-12+deb13u6 \
+    passwd=1:4.17.5-0+deb13u1 login.defs=1:4.17.5-0+deb13u1 \
  && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

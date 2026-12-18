@@ -4,8 +4,8 @@
   "author": "Youssefontys",
   "role": "Maintainer of the secure-app image",
   "timestamp": "2026-11-15T12:00:00Z",
-  "last_updated": "2026-12-16T12:00:00Z",
-  "version": 5,
+  "last_updated": "2026-12-18T12:00:00Z",
+  "version": 6,
   "statements": [
     {
       "vulnerability": {
@@ -588,6 +588,41 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
       "impact_statement": "The flaw is in dpkg-source, when it unpacks a 3.0 (quilt) source package. dpkg-source is in dpkg-dev, which is not in the image: only the binary package dpkg is (checked in the SBoM, 16-12-2026). Nothing in the image builds or unpacks source packages. Debian marks it a minor issue without a fix for trixie."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-137717"
+      },
+      "products": [
+        {
+          "@id": "pkg:deb/debian/libgssapi-krb5-2@1.21.3-5%2Bdeb13u2"
+        },
+        {
+          "@id": "pkg:deb/debian/libk5crypto3@1.21.3-5%2Bdeb13u2"
+        },
+        {
+          "@id": "pkg:deb/debian/libkrb5-3@1.21.3-5%2Bdeb13u2"
+        },
+        {
+          "@id": "pkg:deb/debian/libkrb5support0@1.21.3-5%2Bdeb13u2"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in the KDC, the Kerberos key distribution server: many padata elements in an AS-REQ exhaust its stack. The KDC is not in the image: it has only the four client libraries of krb5 (libgssapi-krb5-2, libk5crypto3, libkrb5-3, libkrb5support0), and no krb5-kdc (SBoM, 17-12-2026)."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-119586"
+      },
+      "products": [
+        {
+          "@id": "pkg:deb/debian/libsqlite3-0@3.46.1-7%2Bdeb13u2"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The flaw is in the .recover command of the SQLite command-line shell, the package sqlite3. That shell is not in the image, only the library libsqlite3-0, which liblastlog2-2 (util-linux) needs (SBoM, 17-12-2026). The app talks to PostgreSQL and never imports sqlite3. Debian marks it a minor issue without a fix for trixie."
     }
   ]
 }
